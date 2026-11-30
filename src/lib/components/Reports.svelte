@@ -35,9 +35,13 @@
   let untrackedPackaging = $state<UntrackedPackagingRequirement[]>([]);
   let packagingStatus = $state<string | null>(null);
 
+  // Reports can open before the planner finishes loading its orders.
+  // Keep the default report current without replacing an explicit date range.
+  $effect(() => {
+    if (!dateFrom && !dateTo) rangeOrders = orders;
+  });
+
   onMount(() => {
-    // Start with current orders
-    rangeOrders = orders;
     fetchPackagingReport();
   });
 
