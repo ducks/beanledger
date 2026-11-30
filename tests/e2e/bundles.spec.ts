@@ -128,6 +128,9 @@ test('roaster configures current and next lineups and previews bundles through t
   await page.getByRole('button',{name:'Import 3 Orders',exact:true}).click();
   await page.getByRole('button',{name:/Pick List/}).click();
   const packing=page.getByRole('region',{name:'Bundle packing'});
+  await expect(packing).toHaveCount(0);
+  await expect(page.locator('.pick-item')).toHaveCount(3);
+  await page.getByLabel('Show bundle packing').check();
   await expect(packing).toContainText('Subscription UI');
   await expect(packing).toContainText('3 bags');
   await expect(packing.locator('li')).toHaveCount(3);
@@ -161,7 +164,7 @@ test('bundle validation prevents stale edits and inactive contents; packaging co
   const completed=await (await api.get(`/api/packaging?date=${calendar.current}`)).json();
   expect(completed.packaging.find((p:{id:string})=>p.id===bag.id)).toMatchObject({filled_count:6,on_hand_count:94});
   const rotation=await create(api,'Rotation');
-  expect((await api.put('/api/bundles',{data:{id:rotation.id,cycle_start:'2099-01-01',components:[{product_id:p[0].id,quantity:1}]}})).status()).toBe(400);
+  expect((await api.put('/api/bundles',{data:{id:rotation.id,cycle_start:'2099-02-30',components:[{product_id:p[0].id,quantity:1}]}})).status()).toBe(400);
   const importData=await (await api.get(`/api/orders?date=${calendar.current}`)).json();
   expect(importData.every((o:{bundle_snapshot:{components:unknown[]}})=>o.bundle_snapshot.components.length===3)).toBe(true);
   expect((await api.delete(`/api/production-days/${calendar.current}`)).ok()).toBe(true);

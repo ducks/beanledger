@@ -5,7 +5,7 @@ import { query } from '$lib/db';
 export async function loadBundles(tenantId: string, client?: PoolClient): Promise<Bundle[]> {
   const run = client ? client.query.bind(client) : query;
   const bundles = await run('SELECT * FROM bundles WHERE tenant_id = $1 ORDER BY name', [tenantId]);
-  const revisions = await run(`SELECT r.*, r.cycle_start::text,
+  const revisions = await run(`SELECT r.*, r.cycle_start::text, r.date_from::text, r.date_to::text,
     (SELECT count(*)::int FROM bundle_import_lines l WHERE l.revision_id=r.id AND l.tenant_id=r.tenant_id) AS imported_lines
     FROM bundle_revisions r WHERE r.tenant_id=$1 ORDER BY r.created_at DESC, r.id DESC`, [tenantId]);
   const usage = await run(`SELECT l.bundle_id, o.product_id, c->>'name' AS name,

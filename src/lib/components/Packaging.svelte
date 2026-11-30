@@ -1,4 +1,5 @@
 <script lang="ts">
+  import InfoPopover from './InfoPopover.svelte';
   import { onMount } from 'svelte';
   import type { PackagingType, UntrackedPackagingRequirement } from '$lib/types';
   import { formatPackageSizeGrams } from '$lib/calc';
@@ -151,7 +152,7 @@
         </button>
       </form>
       {#if nearbySizes.length}
-        <p role="status">Similar packaging already exists: {nearbySizes.map(p => `${p.label} (${p.size_grams} g)`).join(', ')}. Check whether you need a different bag. The same whole-gram size cannot be added twice; use the existing stock editor to change inventory.</p>
+        <p role="status">Similar packaging already exists: {nearbySizes.map(p => `${p.label} (${p.size_grams} g)`).join(', ')}. Use a distinct name for a different bag at the same size, or edit existing stock to restock that bag.</p>
       {/if}
 
       {#if untracked.length > 0}
@@ -220,7 +221,7 @@
       {/if}
 
       {#if productionDate && dayStatus !== 'completed'}
-        <p class="note">Projected inventory follows the current order sheet. Counts are deducted once when the roast day is finished.</p>
+        <InfoPopover label="Inventory projections help"><p class="note">Projected inventory follows the current order sheet. Counts are deducted once when the roast day is finished.</p></InfoPopover>
       {/if}
     </div>
   </div>

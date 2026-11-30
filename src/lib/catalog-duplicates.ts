@@ -6,7 +6,7 @@ export function normalizedCatalogName(name: string): string {
 
 export function duplicateProductNames(products: Product[]) {
   const groups = new Map<string, Product[]>();
-  for (const product of products) {
+  for (const product of products.filter(p => p.active)) {
     const key = normalizedCatalogName(product.name);
     groups.set(key, [...(groups.get(key) ?? []), product]);
   }
@@ -16,7 +16,7 @@ export function duplicateProductNames(products: Product[]) {
 /** These are size-review candidates, never assertions that coffees duplicate. */
 export function nearbyProductWeights(products: Product[], toleranceGrams = 2) {
   const sizes = new Map<number, Product[]>();
-  for (const product of products) {
+  for (const product of products.filter(p => p.active)) {
     if (product.lbs <= 0) continue;
     sizes.set(product.lbs, [...(sizes.get(product.lbs) ?? []), product]);
   }

@@ -3,8 +3,8 @@ import type { RequestHandler } from './$types';
 import { withTransaction } from '$lib/db';
 import { newId } from '$lib/server/ids';
 import { loadBundles } from '$lib/server/bundles';
-import { cycleStart, nextCycle, type BundleComponent } from '$lib/bundles';
-import { handle, readBody, requireString, requireId, requireEnum, requireNumber, optionalBoolean, ValidationError } from '$lib/server/validate';
+import { cycleStart, nextCycle, cycleLabel, type BundleComponent } from '$lib/bundles';
+import { handle, readBody, requireString, requireDate, requireId, requireEnum, requireNumber, optionalBoolean, ValidationError } from '$lib/server/validate';
 
 export const GET: RequestHandler = async ({ locals }) => {
   if (!locals.tenant) return json({ error: 'Unauthorized' }, { status: 401 });
@@ -45,10 +45,19 @@ export const PUT: RequestHandler = async ({ request, locals }) => {
         return json({success:true});
       }
       let cycle: string | null = null;
+      let dateFrom: string | null = null;
+      let dateTo: string | null = null;
       if (bundle.contents_mode === 'rotating') {
-        const today = new Date().toISOString().slice(0,10);
-        cycle = requireString(body,'cycle_start');
-        if (![cycleStart(today),nextCycle(today)].includes(cycle)) throw new ValidationError('Only the current or next cycle can be edited.');
+        cycle = requireDate(body,'cycle_start');
+        dateFrom = body.date_from === undefined ? cycle : requireDate(body,'date_from');
+        dateTo = body.date_to === undefined ? cycleLabel(cycle).slice(-10) : requireDate(body,'date_to');
+        if (dateFrom > dateTo) throw new ValidationError('The end date must be on or after the start date.');
+        const overlap = await client.query(`SELECT 1 FROM (
+          SELECT DISTINCT ON (cycle_start) cycle_start,date_from,date_to FROM bundle_revisions
+          WHERE bundle_id=$1 AND tenant_id=$2 ORDER BY cycle_start,created_at DESC,id DESC
+        ) latest WHERE cycle_start<>$3::date AND date_from<=$5::date AND date_to>=$4::date`,
+          [bundle.id,tenantId,cycle,dateFrom,dateTo]);
+        if (overlap.rows.length) throw new ValidationError('This date range overlaps another lineup. Edit that lineup or choose non-overlapping dates.');
       }
       const latest = await client.query(`SELECT id FROM bundle_revisions WHERE bundle_id=$1 AND tenant_id=$2
         AND cycle_start IS NOT DISTINCT FROM $3::date ORDER BY created_at DESC,id DESC LIMIT 1`, [bundle.id,tenantId,cycle]);
@@ -69,8 +78,8 @@ export const PUT: RequestHandler = async ({ request, locals }) => {
         components.push({product_id:p.id,quantity:qty,name:p.name,lbs:p.lbs,group_id:p.group_id});
       }
       const id = newId('brev');
-      await client.query('INSERT INTO bundle_revisions (id,tenant_id,bundle_id,cycle_start,components) VALUES ($1,$2,$3,$4,$5)',
-        [id,tenantId,bundle.id,cycle,JSON.stringify(components)]);
+      await client.query('INSERT INTO bundle_revisions (id,tenant_id,bundle_id,cycle_start,components,date_from,date_to) VALUES ($1,$2,$3,$4,$5,$6,$7)',
+        [id,tenantId,bundle.id,cycle,JSON.stringify(components),dateFrom,dateTo]);
       return json({id});
     });
   });

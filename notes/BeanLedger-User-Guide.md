@@ -14,6 +14,7 @@
 11. [CSV Import](#csv-import)
 12. [Manual Order Management](#manual-order-management)
 13. [Troubleshooting](#troubleshooting)
+14. [Catalog Feedback Update](#catalog-feedback-update)
 
 ---
 
@@ -451,7 +452,10 @@ Aliases map CSV product names to existing catalog products. Useful for:
 - Rotating subscriptions where the CSV name stays the same but the product changes weekly
 - Vendor-specific naming that differs from your catalog names
 
-Manage aliases in **Catalog > Aliases** tab.
+Manage aliases in **Catalog > Aliases** tab. Select individual rows, or search
+and use **Select all visible aliases**, then choose **Archive selected aliases**
+or **Delete selected aliases**. Archiving disables matching; deletion permanently
+removes the alias. If some requests fail, those rows stay selected for retry.
 
 ### Import Batches
 
@@ -789,5 +793,30 @@ For technical issues or feature requests, contact your system administrator.
 | v arrow | Collapse products |
 
 ---
+
+## Catalog Feedback Update
+
+- **Review duplicates:** only active products are candidates. Correct a matching
+  name or nearby weight, or archive an unwanted product; resolved candidates
+  disappear after saving. Reviewing alone does not dismiss a candidate.
+- **Packaging:** different named bags may share a size. Create each cafe's bag
+  with its own name and stock, then choose the intended bag in the product's
+  Packaging field. If multiple bags match a legacy product's size, assign one
+  explicitly before completing its production day.
+- **Subscriptions:** in Catalog → Bundles, choose **New date range** or a
+  **Saved lineup**, set the inclusive start/end dates and contents, then save.
+  Ranges cannot overlap for the same bundle. Production dates select the lineup;
+  changing it does not rewrite already imported orders.
+- **Help:** information buttons hold explanatory text. Click or use the keyboard
+  to open them, and press Escape to close.
+- **Pick List:** bundle packing is hidden initially. Enable **Show bundle packing**
+  when needed, including for printing. Bundle bags always remain in product totals.
+- **Adding products:** enter the human-readable name and choose a roast group;
+  internal IDs are generated automatically. If the name already exists, check
+  archived products and restore or use the existing product. Existing roast-group
+  identifiers containing spaces are supported.
+
+This Markdown guide includes the feedback update; the accompanying PDF is an
+older export and has not been regenerated.
 
 *End of BeanLedger User Guide*

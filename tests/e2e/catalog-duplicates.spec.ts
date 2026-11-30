@@ -15,7 +15,7 @@ test('duplicate entries return a reviewable conflict and never overwrite stock',
  await api.delete(`/api/products?id=${first.id}`);
  expect((await api.post('/api/products',{data:create})).status()).toBe(409);
  const bag=await(await api.post('/api/packaging',{data:{label:'Original',size_value:309,size_unit:'g',on_hand_count:100}})).json();
- expect((await api.post('/api/packaging',{data:{label:'Overwrite',size_value:10.9,size_unit:'oz',on_hand_count:0}})).status()).toBe(409);
+ expect((await api.post('/api/packaging',{data:{label:' original ',size_value:10.9,size_unit:'oz',on_hand_count:0}})).status()).toBe(409);
  const inventory=await(await api.get('/api/packaging')).json();
  expect(inventory.packaging[0]).toMatchObject({id:bag.id,label:'Original',on_hand_count:100});
  await page.goto('/');await page.waitForLoadState('networkidle');
@@ -23,9 +23,7 @@ test('duplicate entries return a reviewable conflict and never overwrite stock',
  await page.getByRole('button',{name:'Review duplicates',exact:true}).click();
  await expect(page.getByRole('heading',{name:'Nearby coffee weights'})).toBeVisible();
  await expect(page.getByText('No matching product names found.')).toBeVisible();
- await page.locator('summary').click();
- await expect(page.getByRole('region',{name:'Duplicate review'})).toContainText('House Blend');
- await expect(page.getByRole('region',{name:'Duplicate review'})).toContainText('Decaf');
+ await expect(page.getByText('No nearby weight differences found.')).toBeVisible();
  const other=await signupTenant(baseURL!,'separate-catalog');
  await other.post('/api/batch-overrides',{data:{batch_type:'standard',weight_lbs:20}});
  const og=await(await other.post('/api/groups',{data:{label:'Other',batch_type:'standard',roast_loss_pct:15,type:'single_origin'}})).json();

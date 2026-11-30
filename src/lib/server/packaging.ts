@@ -51,6 +51,12 @@ export async function commitPackagingUsage(
     ON p.product_id = o.product_id AND p.tenant_id = o.tenant_id
     WHERE o.tenant_id = $1 AND o.production_date = $2 AND p.packaging_mode = 'tracked' AND p.packaging_type_id IS NULL`, [tenantId, productionDate]);
   if (invalid.rows.length) throw new ValidationError('An ordered product uses archived packaging. Choose available packaging in Catalog before completing this day.');
+  const ambiguous = await client.query(`SELECT 1 FROM orders o JOIN products p
+    ON p.id=o.product_id AND p.tenant_id=o.tenant_id
+    WHERE o.tenant_id=$1 AND o.production_date=$2 AND p.packaging_mode='legacy'
+      AND (SELECT count(*) FROM packaging_types pt WHERE pt.tenant_id=p.tenant_id
+        AND pt.active AND pt.size_grams=ROUND(p.lbs*453.59237)::integer)>1`, [tenantId, productionDate]);
+  if (ambiguous.rows.length) throw new ValidationError('Multiple packaging types match an ordered product. Choose its packaging in Catalog before completing this day.');
   const requiredResult = await client.query<RequiredRow>(
     `SELECT p.packaging_type_id, SUM(o.qty)::integer AS required_count
      FROM orders o JOIN product_packaging p ON p.product_id = o.product_id AND p.tenant_id = o.tenant_id

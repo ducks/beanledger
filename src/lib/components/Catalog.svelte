@@ -1,4 +1,5 @@
 <script lang="ts">
+  import InfoPopover from './InfoPopover.svelte';
   import Bundles from './Bundles.svelte';
   import PackagingChoice from '$lib/components/PackagingChoice.svelte';
   import { packagingFields } from '$lib/packaging-choice';
@@ -34,11 +35,16 @@
   let productSearch = $state('');
   let groupSearch = $state('');
   let aliasSearch = $state('');
+  let selectedAliasIds = $state<Set<string>>(new Set());
+  let aliasBusy = $state(false);
+  let aliasError = $state('');
   let selectedProductIds = $state<Set<string>>(new Set());
   let selectedGroupIds = $state<Set<string>>(new Set());
 
   // Roast group form state
   let formId = $state('');
+  let groupError = $state('');
+  let groupBusy = $state(false);
   let formLabel = $state('');
   let formBatchType = $state('');
   let formRoastLossPct = $state(0);
@@ -142,7 +148,7 @@
     if (!confirm('Archive this product?')) return;
 
     try {
-      const res = await fetch(`/api/products?id=${id}`, { method: 'DELETE' });
+      const res = await fetch(`/api/products?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
 
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
@@ -162,7 +168,7 @@
     if (!confirm('Archive this roast group and all its products?')) return;
 
     try {
-      const res = await fetch(`/api/groups?id=${id}`, { method: 'DELETE' });
+      const res = await fetch(`/api/groups?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
 
       if (!res.ok) {
         const data = await res.json();
@@ -200,7 +206,7 @@
     let failed = 0;
     for (const id of selectedProductIds) {
       try {
-        const res = await fetch(`/api/products?id=${id}`, { method: 'DELETE' });
+        const res = await fetch(`/api/products?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
         if (!res.ok) {
           failed++;
           const data = await res.json().catch(() => ({}));
@@ -241,7 +247,7 @@
 
     let failed = 0;
     for (const id of selectedGroupIds) {
-      const res = await fetch(`/api/groups?id=${id}`, { method: 'DELETE' });
+      const res = await fetch(`/api/groups?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
       if (!res.ok) failed++;
     }
 
@@ -277,6 +283,7 @@
 
   function openCreateGroupForm() {
     editingGroup = null;
+    groupError = '';
     formId = '';
     formLabel = '';
     formBatchType = 'standard';
@@ -287,6 +294,7 @@
 
   function openEditGroupForm(group: RoastGroup) {
     editingGroup = group;
+    groupError = '';
     formId = group.id;
     formLabel = group.label;
     formBatchType = group.batch_type;
@@ -302,7 +310,7 @@
 
   async function saveGroup() {
     const groupData = {
-      id: formId,
+      id: editingGroup ? formId : undefined,
       label: formLabel,
       batch_type: formBatchType,
       roast_loss_pct: formRoastLossPct,
@@ -312,16 +320,17 @@
       created_at: new Date().toISOString().slice(0, 10)
     };
 
-    const method = editingGroup ? 'PUT' : 'POST';
-    await fetch('/api/groups', {
-      method,
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(groupData)
-    });
-
-    await loadData();
-    onUpdate();
-    closeGroupForm();
+    groupBusy = true; groupError = '';
+    try {
+      const response = await fetch('/api/groups', {
+        method: editingGroup ? 'PUT' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(groupData)
+      });
+      if (!response.ok) { groupError = (await response.json()).error || 'Could not save roast group'; return; }
+      await loadData(); onUpdate(); closeGroupForm();
+    } catch { groupError = 'Could not save roast group. Please try again.'; }
+    finally { groupBusy = false; }
   }
 
   function openCreateProductForm() {
@@ -377,6 +386,38 @@
       closeProductForm();
     } catch { productError = 'Could not save product. Please try again.'; }
   }
+  function toggleAliasSelection(id: string) {
+    const next = new Set(selectedAliasIds);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    selectedAliasIds = next;
+  }
+  function toggleAllAliases() {
+    const next = new Set(selectedAliasIds);
+    const all = filteredAliases.every(a => next.has(a.id));
+    for (const alias of filteredAliases) {
+      if (all) next.delete(alias.id); else next.add(alias.id);
+    }
+    selectedAliasIds = next;
+  }
+  async function bulkAliases(action: 'archive' | 'delete') {
+    if (aliasBusy || !selectedAliasIds.size) return;
+    if (!confirm(`${action === 'archive' ? 'Archive' : 'Permanently delete'} ${selectedAliasIds.size} alias(es)?`)) return;
+    aliasBusy = true; aliasError = '';
+    const failed = new Set<string>();
+    for (const id of selectedAliasIds) {
+      const alias = aliases.find(a => a.id === id);
+      if (!alias) continue;
+      try {
+        const response = await fetch(action === 'delete' ? `/api/aliases?id=${encodeURIComponent(id)}` : '/api/aliases',
+          action === 'delete' ? {method:'DELETE'} : {method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({...alias,active:false})});
+        if (!response.ok) { failed.add(id); aliasError = (await response.json()).error || 'Could not update aliases'; }
+      } catch { failed.add(id); aliasError = 'Could not update aliases. Check your connection and retry.'; }
+    }
+    selectedAliasIds = failed;
+    await loadData(); onUpdate(); aliasBusy = false;
+    if (failed.size) aliasError = `${failed.size} alias(es) were not updated. ${aliasError}`;
+  }
+
   // Alias CRUD
   function openCreateAliasForm() {
     editingAlias = null;
@@ -419,7 +460,7 @@
 
   async function deleteAlias(id: string) {
     if (!confirm('Delete this alias?')) return;
-    await fetch(`/api/aliases?id=${id}`, { method: 'DELETE' });
+    await fetch(`/api/aliases?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
     await loadData();
     onUpdate();
   }
@@ -454,7 +495,7 @@
 
   async function deleteFormat(id: string) {
     if (!confirm('Delete this CSV format?')) return;
-    await fetch(`/api/csv-formats?id=${id}`, { method: 'DELETE' });
+    await fetch(`/api/csv-formats?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
     await loadData();
     onUpdate();
   }
@@ -682,15 +723,24 @@
           />
           <button class="add-button" onclick={openCreateAliasForm}>+ Add Alias</button>
         </div>
-        <p class="aliases-description">
+        <InfoPopover label="Import aliases help"><p class="aliases-description">
           Map CSV product names to existing products. Useful for rotating subscriptions
           where the same name (e.g., "Single Origin Subscription") should resolve to a
           different product each week.
-        </p>
+        </p></InfoPopover>
+        {#if aliasError}<p role="alert">{aliasError}</p>{/if}
+        {#if selectedAliasIds.size}
+          <div class="bulk-bar"><span>{selectedAliasIds.size} selected</span>
+            <button onclick={() => bulkAliases('archive')} disabled={aliasBusy}>Archive selected aliases</button>
+            <button onclick={() => bulkAliases('delete')} disabled={aliasBusy}>Delete selected aliases</button>
+            <button onclick={() => selectedAliasIds = new Set()} disabled={aliasBusy}>Clear selection</button>
+          </div>
+        {/if}
         <div class="table-container">
           <table>
             <thead>
               <tr>
+                <th><input type="checkbox" aria-label="Select all visible aliases" checked={filteredAliases.length > 0 && filteredAliases.every(a => selectedAliasIds.has(a.id))} indeterminate={filteredAliases.some(a => selectedAliasIds.has(a.id)) && !filteredAliases.every(a => selectedAliasIds.has(a.id))} onchange={toggleAllAliases} disabled={aliasBusy}/></th>
                 <th>CSV Name</th>
                 <th>Maps To</th>
                 <th>Status</th>
@@ -700,6 +750,7 @@
             <tbody>
               {#each filteredAliases as alias}
                 <tr class:inactive={!alias.active}>
+                  <td><input type="checkbox" aria-label="Select alias {alias.alias_name}" checked={selectedAliasIds.has(alias.id)} onchange={() => toggleAliasSelection(alias.id)} disabled={aliasBusy}/></td>
                   <td>{alias.alias_name}</td>
                   <td>{products.find(p => p.id === alias.product_id)?.name || '—'}</td>
                   <td>
@@ -730,10 +781,10 @@
           <div class="section-title">CSV Import Formats</div>
           <button class="add-button" onclick={openCreateFormatForm}>+ Add Format</button>
         </div>
-        <p class="aliases-description">
+        <InfoPopover label="CSV formats help"><p class="aliases-description">
           Define how to parse CSV exports from different sources. Each format
           maps the CSV's product name and quantity columns into beanledger.
-        </p>
+        </p></InfoPopover>
         <div class="table-container">
           <table>
             <thead>
@@ -839,23 +890,10 @@
       </div>
 
       <div class="form-body">
+        {#if groupError}<p role="alert">{groupError}</p>{/if}
         <div class="form-group">
-          <label>ID</label>
-          <input
-            type="text"
-            bind:value={formId}
-            placeholder="e.g., french, dark, decaf"
-            disabled={!!editingGroup}
-          />
-        </div>
-
-        <div class="form-group">
-          <label>Label</label>
-          <input
-            type="text"
-            bind:value={formLabel}
-            placeholder="e.g., French Roast, Dark Roast"
-          />
+          <label for="roast-group-name">Roast group name</label>
+          <input id="roast-group-name" type="text" bind:value={formLabel} placeholder="e.g., BEAN BOX Elder Falla" />
         </div>
 
         <div class="form-row">
@@ -894,7 +932,7 @@
 
       <div class="form-footer">
         <button class="cancel-button" onclick={closeGroupForm}>Cancel</button>
-        <button class="save-button" onclick={saveGroup}>
+        <button class="save-button" onclick={saveGroup} disabled={groupBusy || !formLabel.trim() || !formBatchType}>
           {editingGroup ? 'Update' : 'Create'}
         </button>
       </div>
@@ -912,17 +950,6 @@
       </div>
 
       <div class="form-body">
-        {#if editingProduct}
-          <div class="form-group">
-            <label>ID</label>
-            <input
-              type="text"
-              bind:value={productFormId}
-              disabled={true}
-            />
-          </div>
-        {/if}
-
         <div class="form-group">
           <label>Name</label>
           <input

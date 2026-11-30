@@ -202,7 +202,7 @@
     if (!confirm('Remove this order?')) return;
 
     try {
-      const res = await fetch(`/api/orders?id=${orderId}`, {
+      const res = await fetch(`/api/orders?id=${encodeURIComponent(orderId)}`, {
         method: 'DELETE'
       });
 

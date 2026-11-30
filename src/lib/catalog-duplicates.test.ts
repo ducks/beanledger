@@ -7,10 +7,10 @@ describe('catalog duplicate candidates',()=>{
     expect(normalizedCatalogName('  Ｃoffee\t BLEND ')).toBe('coffee blend');
     expect(normalizedCatalogName('coffee-blend')).not.toBe('coffee blend');
   });
-  it('includes archived name matches without treating different coffees as duplicates',()=>{
+  it('excludes archived candidates without treating different coffees as duplicates',()=>{
     const a=product('a','House Blend',.68),b=product('b',' house  blend ',.68125,false),c=product('c','Decaf',.68);
-    expect(duplicateProductNames([a,b,c])).toEqual([[a,b]]);
-    expect(nearbyProductWeights([a,b,c])).toHaveLength(1);
+    expect(duplicateProductNames([a,b,c])).toEqual([]);
+    expect(nearbyProductWeights([a,b,c])).toHaveLength(0);
     expect(nearbyProductWeights([a,c])).toEqual([]);
   });
   it('only proposes pairs within tolerance and ignores zero weights',()=>{

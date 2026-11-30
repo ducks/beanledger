@@ -10,6 +10,19 @@ import {
 } from '$lib/server/validate';
 import type { Product } from '$lib/types';
 
+async function productWrite(action: string, operation: () => Promise<Response>) {
+  return handle(action, async () => {
+    try { return await operation(); }
+    catch (error) {
+      const dbError = error as {code?:string;constraint?:string};
+      if (dbError.code === '23505' && dbError.constraint === 'products_name_tenant_idx') {
+        return json({error:'A product with this name already exists. Find it in Catalog, including Archived, and use or restore it.'}, {status:409});
+      }
+      throw error;
+    }
+  });
+}
+
 export const GET: RequestHandler = async ({ locals }) => {
   if (!locals.tenant) return json({ error: 'Unauthorized' }, { status: 401 });
   const result = await query<Product>(
@@ -27,7 +40,7 @@ async function groupExists(groupId: string, tenantId: string): Promise<boolean> 
 export const POST: RequestHandler = async ({ request, locals }) => {
   if (!locals.tenant) return json({ error: 'Unauthorized' }, { status: 401 });
   const tenantId = locals.tenant.id;
-  return handle('Create product', async () => {
+  return productWrite('Create product', async () => {
     const body = await readBody(request);
     const name = requireString(body, 'name');
     const matches = await matchingProductNames(tenantId, name);
@@ -59,7 +72,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 export const PUT: RequestHandler = async ({ request, locals }) => {
   if (!locals.tenant) return json({ error: 'Unauthorized' }, { status: 401 });
   const tenantId = locals.tenant.id;
-  return handle('Update product', async () => {
+  return productWrite('Update product', async () => {
     const body = await readBody(request);
     const choice = await packagingChoice(body, tenantId);
     const groupId = requireId(body, 'group_id');

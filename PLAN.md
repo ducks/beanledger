@@ -1,6 +1,10 @@
-# BeanLedger Development Plan
+# BeanLedger Development Plan (historical)
 
-## Current State
+> Archived prototype plan. This document predates the SvelteKit application and
+> is not the current implementation roadmap. See [README.md](README.md) for
+> architecture, development, migrations, and supported workflows.
+
+## Prototype State
 
 Working React prototype (`roast-planner-4.jsx`) with localStorage persistence.
 Schema extracted to `schema.sql`.

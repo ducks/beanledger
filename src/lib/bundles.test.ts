@@ -45,3 +45,12 @@ describe('bundle expansion',()=>{
     for(const row of parsed.names) expect(()=>expandBundle(bundle,revision,row.quantity,products)).toThrow();
   });
 });
+
+it('selects inclusive custom ranges and never falls back to superseded dates',()=>{
+  const latest={...revision,id:'r2',date_from:'2026-12-08',date_to:'2027-01-06'};
+  const changed={...bundle,revisions:[latest,revision]};
+  expect(revisionFor(changed,'2026-12-07')).toBeUndefined();
+  expect(revisionFor(changed,'2026-12-08')?.id).toBe('r2');
+  expect(revisionFor(changed,'2027-01-06')?.id).toBe('r2');
+  expect(revisionFor(changed,'2027-01-07')).toBeUndefined();
+});
