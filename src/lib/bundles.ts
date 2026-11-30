@@ -11,6 +11,8 @@ export interface BundleRevision {
   id: string;
   bundle_id: string;
   cycle_start: string | null;
+  date_from?: string | null;
+  date_to?: string | null;
   components: BundleComponent[];
   created_at: string;
   imported_lines: number;
@@ -54,8 +56,16 @@ export function cycleLabel(start: string): string {
   return `${start} – ${next.toISOString().slice(0, 10)}`;
 }
 export function revisionFor(bundle: Bundle, date: string): BundleRevision | undefined {
-  const cycle = bundle.contents_mode === 'fixed' ? null : cycleStart(date);
-  return bundle.revisions.find(r => r.cycle_start === cycle);
+  // The newest revision of each lineup supersedes its old dates as well as contents.
+  const seen = new Set<string | null>();
+  return bundle.revisions.find(r => {
+    if (seen.has(r.cycle_start)) return false;
+    seen.add(r.cycle_start);
+    if (bundle.contents_mode === 'fixed') return r.cycle_start === null;
+    const from = r.date_from ?? r.cycle_start;
+    const to = r.date_to ?? (r.cycle_start ? cycleLabel(r.cycle_start).slice(-10) : null);
+    return !!from && !!to && from <= date && date <= to;
+  });
 }
 
 export function expandBundle(bundle: Bundle, revision: BundleRevision, quantity: number, products: Product[]): BundleComponent[] {

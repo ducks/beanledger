@@ -1,4 +1,5 @@
 <script lang="ts">
+  import InfoPopover from './InfoPopover.svelte';
   import type { BundleSnapshot } from '$lib/bundles';
   import PackagingChoice from '$lib/components/PackagingChoice.svelte';
   import { packagingFields } from '$lib/packaging-choice';
@@ -217,7 +218,8 @@
         });
 
         if (!productRes.ok) {
-          error = `Failed to create product: ${await productRes.text()}`;
+          const failure = await productRes.json();
+          error = failure.error || 'Could not create product. Please try again.';
           return;
         }
         const productId: string = (await productRes.json()).id;
@@ -485,7 +487,7 @@
       <option value="expand">Parent bundle lines only — expand into products</option>
       <option value="components">Already expanded — ignore bundle parent lines</option>
     </select>
-    <p>Choose “Already expanded” if the export includes component lines for the same bundles, to avoid double counting. Bag-count subscriptions need one original record per subscription.</p>
+    <InfoPopover label="Bundle import help"><p>Choose “Already expanded” if the export includes component lines for the same bundles, to avoid double counting. Bag-count subscriptions need one original record per subscription.</p></InfoPopover>
     </div>
   {/if}
 
@@ -501,7 +503,7 @@
       {#if bundleLines.length}
         <details class="cleanup-summary" open>
           <summary>Bundle expansion — {bundleLines.length} source line(s)</summary>
-          <p>Contents use production date {productionDate}. Confirmed imports keep these selections when lineups change.</p>
+          <InfoPopover label="Bundle contents help"><p>Contents use production date {productionDate}. Confirmed imports keep these selections when lineups change.</p></InfoPopover>
           {#each bundleLines as line}<div><strong>Record {line.source_record}: {line.name} · {line.source_quantity} {line.quantity_mode}</strong>
             <ul>{#each line.components as c}<li>{c.name} × {c.quantity}</li>{/each}</ul></div>{/each}
         </details>
@@ -509,7 +511,7 @@
       {#if nameChanges.length > 0}
         <details class="cleanup-summary">
           <summary>Name cleanup changed {nameChanges.length} CSV record(s)</summary>
-          <p>Saved rules were applied before matching and grouping. Quantities are unchanged.</p>
+          <InfoPopover label="Name cleanup help"><p>Saved rules were applied before matching and grouping. Quantities are unchanged.</p></InfoPopover>
           <ul>{#each nameChanges.slice(0, 20) as row}
             <li>Record {row.record}: <s>{row.original}</s> → <strong>{row.cleaned}</strong> (× {row.quantity})</li>
           {/each}</ul>

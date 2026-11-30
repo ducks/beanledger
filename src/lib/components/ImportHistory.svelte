@@ -56,7 +56,7 @@
     error = '';
 
     try {
-      const res = await fetch(`/api/imports?id=${importId}`, {
+      const res = await fetch(`/api/imports?id=${encodeURIComponent(importId)}`, {
         method: 'DELETE'
       });
 

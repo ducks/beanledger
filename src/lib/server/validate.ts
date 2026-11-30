@@ -76,7 +76,7 @@ export function optionalBoolean(body: Body, key: string, fallback: boolean): boo
   return value;
 }
 
-/** A client may propose an id (the catalog UI lets people type group ids);
+/** Older API clients may propose a new URL-safe id;
  *  it must be short and URL-safe. Absent means the server generates one. */
 export function optionalId(body: Body, key = 'id'): string | undefined {
   const value = body[key];
@@ -87,15 +87,22 @@ export function optionalId(body: Body, key = 'id'): string | undefined {
   return value;
 }
 
-export function requireId(body: Body, key = 'id'): string {
-  const value = optionalId(body, key);
-  if (value === undefined) throw new ValidationError(`${key} is required`);
+// Existing catalog keys predate URL-safe generated IDs and may contain spaces
+// or Unicode. Preserve the exact key; every lookup still checks tenant ownership.
+function storedId(value: unknown, key: string): string {
+  if (typeof value !== 'string' || !value.trim() || value.length > 200 || /[\u0000-\u001f\u007f]/u.test(value)) {
+    throw new ValidationError(`${key} must be a nonempty identifier of at most 200 characters`);
+  }
   return value;
+}
+
+export function requireId(body: Body, key = 'id'): string {
+  return storedId(body[key], key);
 }
 
 export function requireDate(body: Body, key: string): string {
   const value = body[key];
-  if (typeof value !== 'string' || !DATE_PATTERN.test(value) || Number.isNaN(Date.parse(value))) {
+  if (typeof value !== 'string' || !DATE_PATTERN.test(value) || (Number.isNaN(Date.parse(value)) || new Date(value).toISOString().slice(0,10) !== value)) {
     throw new ValidationError(`${key} must be a date in YYYY-MM-DD form`);
   }
   return value;
@@ -116,14 +123,11 @@ export function requireEnum<T extends string>(body: Body, key: string, values: r
 
 /** Validate a path or query parameter the same way as a body id. */
 export function paramId(value: string | null, name: string): string {
-  if (!value || !ID_PATTERN.test(value)) {
-    throw new ValidationError(`${name} must be 1-64 characters of letters, digits, _ . : -`);
-  }
-  return value;
+  return storedId(value, name);
 }
 
 export function paramDate(value: string | null, name: string): string {
-  if (!value || !DATE_PATTERN.test(value) || Number.isNaN(Date.parse(value))) {
+  if (!value || !DATE_PATTERN.test(value) || (Number.isNaN(Date.parse(value)) || new Date(value).toISOString().slice(0,10) !== value)) {
     throw new ValidationError(`${name} must be a date in YYYY-MM-DD form`);
   }
   return value;

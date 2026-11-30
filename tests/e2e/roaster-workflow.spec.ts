@@ -42,8 +42,7 @@ test('roaster journey: catalog → custom CSV → roast → inventory → archiv
     await page.getByRole('button',{name:/Catalog/}).click();
     await page.getByRole('button',{name:/^Roast Groups/}).click();
     await page.getByRole('button',{name:'+ Add Roast Group',exact:true}).click();
-    await page.getByPlaceholder('e.g., french, dark, decaf').fill('workflow');
-    await page.getByPlaceholder('e.g., French Roast, Dark Roast').fill('Workflow Coffee');
+    await page.getByLabel('Roast group name').fill('Workflow Coffee');
     await page.getByPlaceholder('e.g., 15',{exact:true}).fill('15');
     await page.locator('.form-modal').getByRole('button',{name:'Create',exact:true}).click();
     await expect(page.getByRole('row').filter({hasText:'Workflow Coffee'})).toBeVisible();

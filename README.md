@@ -145,14 +145,16 @@ changes left unrecorded by an earlier failed migration.
 
 Catalog → Review duplicates lists matching product names (case, whitespace, and
 Unicode compatibility normalized) separately from nearby coffee weights within
-2 g. Archived products are included. Review/edit and archive actions preserve
-orders; there is no automatic merge, alias redirection, or weight correction.
+2 g. Only active products are included; candidates disappear once edits or
+archiving remove the matching name or nearby-weight condition. Review/edit and
+archive actions preserve orders; there is no automatic merge, alias redirection, or weight correction.
 New products and changed names return a 409 conflict for an existing normalized
 name in the same tenant. Existing duplicate records remain editable without
 changing their name, so they can still be reviewed and archived.
 
-Packaging entry warns about nearby sizes. Creating an existing whole-gram size
-returns 409 instead of overwriting its label, stock, or archived status. Inventory
+Packaging entry warns about nearby sizes. Different named bags can share a
+whole-gram size. Reusing the same size and name (case-insensitive, ignoring outer
+spaces), including an archived bag, returns 409 without changing stock. Inventory
 corrections still use the existing stock editor. These are review candidates, not
 proof that different coffees or bags are interchangeable. This first iteration
 does not implement product merging, historical normalization, or an archived-bag
@@ -224,8 +226,13 @@ No historical inventory repair or automatic reassignment is performed. Existing
 untracked/missing-bag details were not snapshotted, so completed reports cannot
 reconstruct them reliably; the recorded consumption remains authoritative. Bag
 labels remain current catalog labels, and historical coffee-weight calculations
-still depend on product data. The existing one-packaging-type-per-gram constraint
-is unchanged. Packaging creation returns a conflict for existing sizes rather than replacing labels or stock counts.
+still depend on product data. Migration `018_packaging_variants.sql` replaces
+the one-bag-per-size constraint
+with uniqueness by tenant, size, and normalized label. Existing bag IDs, product
+assignments, and usage history are preserved. For example, a house 12 oz bag and
+a cafe 12 oz bag can have separate inventory and explicit product assignments.
+Legacy size matching resolves only when exactly one active bag fits; ambiguous
+orders appear unresolved and block day completion until assigned in Catalog.
 
 ## TODO
 
@@ -340,9 +347,10 @@ keeps history; use a new bundle for a different kind of offering.
 - **Fixed** contents suit sampler packs. Choose existing products and a quantity
   for each, so every component uses its own coffee weight and packaging assignment.
 - **Rotating** contents use distinct single-origin roast groups in ordered slots.
-  The production date selects a calendar cycle: 1st–14th or 15th–month-end.
-  Current and Next are editable; older cycles remain available for importing
-  backdated production days and for review. The editor's current date uses UTC.
+  The production date selects a lineup by its inclusive start and end dates.
+  Current and Next provide half-month defaults; **New date range** creates a
+  custom window, and **Saved lineup** opens an existing window for editing.
+  Ranges for the same bundle cannot overlap. The editor's current date uses UTC.
 - **Quantity means bags:** each original subscription record takes one bag from
   each of the first N slots. Two records of quantity 2 become two bags of slot 1
   and two of slot 2. They are never combined into a four-slot subscription.
@@ -365,9 +373,10 @@ it does not reconstruct bundle packing or history. Choose the mode explicitly
 based on the export structure—BeanLedger cannot infer whether a separate coffee
 line belongs to a bundle or is an additional purchase.
 
-Every contents save appends a revision. There is no lock workflow. Current-cycle
-edits warn how many imported source lines retain earlier selections, and older
-revisions remain visible. Imported-coffee history shows bag quantities and last
+Every contents save appends a revision, including its date range. The newest
+revision replaces the previous range for future imports; existing imports retain
+their selections. There is no lock workflow. Lineup edits warn how many imported
+source lines retain earlier selections, and older revisions remain visible. Imported-coffee history shows bag quantities and last
 production dates; these are not shipment confirmations. Recent-selection warnings
 look at coffee roast groups in the previous two cycles, including saved selections
 that were not imported. No stock forecasts or customer-level repeat tracking are
@@ -376,8 +385,9 @@ inferred.
 Imports save a parent record with its original CSV record number, quantity,
 selected revision, and component name/weight snapshots. Expanded orders reference
 that record and participate in normal roast calculations and packaging consumption.
-The printable Pick List adds a **Bundle packing** section; its bags are already
-included in normal totals. The source identifier is an internal CSV-line identity,
+The Pick List hides bundle packing by default. Enable **Show bundle packing**
+to include that section in the view and printout; its bags are already included
+in normal totals. The source identifier is an internal CSV-line identity,
 not a Shopify order/customer ID. Editing a lineup never remaps existing orders.
 Individual bundle component edits/removals are blocked: delete the source import
 and reimport corrected contents. Adding a manual product creates/updates a separate
@@ -389,8 +399,37 @@ imported parent records and a nullable order link. Existing orders are unchanged
 Run the normal migration before serving this application. Tenant-scoped foreign
 keys keep revisions/imports/expanded orders together; deleting an import or roast
 day removes its bundle import records. No production migration is performed by
-building or testing the feature.
+the migration-free `pnpm build:ci` or the disposable-database test suite.
+`pnpm dev` and `pnpm build` do run migrations against their configured database.
+
+Migration **019_lineup_date_ranges.sql** adds revision date ranges and backfills
+existing half-month lineups. The stable `cycle_start` key identifies a lineup even
+when its dates change. Deploy both **018** and **019** with this feedback update:
+run `pnpm migrate` against the intended database before serving the new app.
 
 Validation: `pnpm test`, `pnpm check`, `pnpm build:ci`, and
 `CI=1 pnpm test:e2e`. Bundle-specific browser/API coverage is in
 `tests/e2e/bundles.spec.ts`; date/expansion tests are in `src/lib/bundles.test.ts`.
+
+## Catalog feedback workflows
+
+- **Aliases:** select individual rows or all visible search results, then archive
+  or permanently delete the selection. Failed rows stay selected for retry;
+  successful rows refresh. Archiving disables future matching without deleting
+  the alias.
+- **Information popovers:** use the information buttons for explanations in
+  Catalog, bundles, CSV imports, and packaging. Open with click or keyboard;
+  dismiss with Escape, the close button, or an outside click.
+- **Product creation:** new products and roast groups use generated internal IDs.
+  Existing IDs containing spaces or Unicode remain valid references. Duplicate
+  product names return a useful conflict message, including when the existing
+  product is archived; form values remain available for correction.
+
+`tests/e2e/feedback-workflows.spec.ts` covers duplicate archival, alias bulk
+actions and retry, help keyboard access, same-size packaging consumption and
+reversal, custom lineup dates, and the reported BEAN BOX Elder Falla product
+creation path with a legacy roast-group ID. Run it with:
+
+```sh
+CI=1 pnpm test:e2e feedback-workflows.spec.ts
+```

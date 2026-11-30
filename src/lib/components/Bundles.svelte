@@ -1,6 +1,7 @@
 <script lang="ts">
+  import InfoPopover from './InfoPopover.svelte';
   import { onMount } from 'svelte';
-  import { cycleLabel, revisionFor, type Bundle, type BundleRevision } from '$lib/bundles';
+  import { cycleLabel, type Bundle, type BundleRevision } from '$lib/bundles';
   import type { Product, RoastGroup } from '$lib/types';
   import { formatPackageSize } from '$lib/calc';
   import { units } from '$lib/stores/units';
@@ -11,7 +12,9 @@
   let current = $state('');
   let next = $state('');
   let selected = $state('');
-  let window = $state<'current'|'next'>('current');
+  let window = $state<string>('current');
+  let dateFrom = $state('');
+  let dateTo = $state('');
   let slots = $state<{product_id:string;quantity:number}[]>([]);
   let baseRevision = $state<string|null>(null);
   let name = $state('');
@@ -22,8 +25,9 @@
   let busy = $state(false);
   let ready = $state(false);
   const bundle = $derived(bundles.find(b=>b.id===selected));
-  const date = $derived(window==='current' ? current : next);
-  const revision = $derived(bundle && date ? revisionFor(bundle,date) : undefined);
+  const date = $derived(window==='current' ? current : window==='next' ? next : window==='new' ? dateFrom : window);
+  const revision = $derived(bundle?.revisions.find(r => r.cycle_start === (bundle.contents_mode === 'fixed' ? null : date)));
+  const lineups = $derived(bundle ? [...new Map([...bundle.revisions].reverse().filter(r=>r.cycle_start).map(r=>[r.cycle_start!,r])).values()] : []);
   const available = $derived(products.filter(p=>p.active && groups.some(g=>g.id===p.group_id && g.active && (bundle?.contents_mode!=='rotating' || g.type==='single_origin'))));
   const imported = $derived(bundle?.revisions.filter(r=>r.cycle_start===(bundle.contents_mode==='fixed'?null:date)).reduce((n,r)=>n+r.imported_lines,0)??0);
 
@@ -41,7 +45,10 @@
   }
   function resetSlots() {
     const chosen=bundles.find(b=>b.id===selected);
-    const rev=chosen ? revisionFor(chosen,window==='current'?current:next) : undefined;
+    const key=window==='current'?current:window==='next'?next:window;
+    const rev=chosen?.revisions.find(r=>r.cycle_start===(chosen.contents_mode==='fixed'?null:key));
+    dateFrom=rev?.date_from ?? (window==='new'?new Date().toISOString().slice(0,10):key);
+    dateTo=rev?.date_to ?? cycleLabel(dateFrom).slice(-10);
     baseRevision=rev?.id??null;
     slots=rev ? rev.components.map(c=>({product_id:c.product_id,quantity:c.quantity})) : Array.from({length:3},()=>({product_id:'',quantity:1}));
     message='';
@@ -58,7 +65,8 @@
     if(!bundle) return;
     busy=true; error='';
     try {
-      await api('/api/bundles',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:bundle.id,cycle_start:date,base_revision_id:baseRevision,components:slots})});
+      await api('/api/bundles',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:bundle.id,cycle_start:date,date_from:dateFrom,date_to:dateTo,base_revision_id:baseRevision,components:slots})});
+      if (bundle.contents_mode === 'rotating') window=date;
       await load(); message='Contents saved. Existing imported orders are unchanged.';
     } catch(e) {error=e instanceof Error?e.message:'Could not save contents';}
     finally {busy=false;}
@@ -79,15 +87,15 @@
     return last ? `Recently selected in ${cycleLabel(last.cycle_start!)}.` : '';
   }
   function historyLabel(r:BundleRevision) {
-    return r.cycle_start ? cycleLabel(r.cycle_start) : 'Fixed contents';
+    return r.cycle_start ? `${r.date_from ?? r.cycle_start} – ${r.date_to ?? cycleLabel(r.cycle_start).slice(-10)}` : 'Fixed contents';
   }
   onMount(()=>{load().catch(e=>{error=e.message;});});
 </script>
 
 <section aria-label="Bundles" class="bundles">
   <h3>Bundles</h3>
-  <p>Split subscription and sampler lines into existing products. Bag-count subscriptions take one bag from each slot in order; pack quantities multiply every component.</p>
-  <p>Rotating lineups use the <strong>production date</strong>: 1st–14th and 15th–month-end. Only Current and Next can be edited. Cycle dates use the server’s UTC calendar.</p>
+  <InfoPopover label="Bundles help"><p>Split subscription and sampler lines into existing products. Bag-count subscriptions take one bag from each slot in order; pack quantities multiply every component.</p></InfoPopover>
+  <InfoPopover label="Lineup dates help"><p>Rotating lineups use the <strong>production date</strong>: choose any inclusive start and end dates. Ranges for the same bundle must not overlap. The half-month buttons provide starting defaults; saved lineups can be edited without changing existing imports.</p></InfoPopover>
   {#if error}<p role="alert" class="error">{error}</p><button onclick={()=>load().catch(e=>error=e.message)} disabled={busy}>Reload bundles</button>{/if}
   {#if message}<p role="status">{message}</p>{/if}
   {#if !ready && !error}<p>Loading bundles…</p>{/if}
@@ -108,12 +116,17 @@
     {/if}
     {#if bundle}
       <div class="bundle-header"><p>{bundle.contents_mode==='rotating'?'Rotating single origins':'Fixed contents'} · Quantity means {bundle.quantity_mode}</p><button onclick={archive} disabled={busy}>{bundle.active?'Archive bundle':'Restore bundle'}</button></div>
-      <p class="hint">CSV names match exactly, ignoring case and outer spaces. Keep this name distinct from product names and import aliases. Bundle type and quantity meaning stay fixed; create a new bundle if those change.</p>
+      <InfoPopover label="Bundle matching help"><p class="hint">CSV names match exactly, ignoring case and outer spaces. Keep this name distinct from product names and import aliases. Bundle type and quantity meaning stay fixed; create a new bundle if those change.</p></InfoPopover>
       {#if bundle.contents_mode==='rotating'}
         <div class="cycle-tabs" role="group" aria-label="Lineup cycle">
           <button class:active={window==='current'} aria-pressed={window==='current'} onclick={()=>{window='current';resetSlots();}} disabled={busy}>Current · {cycleLabel(current)}</button>
           <button class:active={window==='next'} aria-pressed={window==='next'} onclick={()=>{window='next';resetSlots();}} disabled={busy}>Next · {cycleLabel(next)}</button>
+          <button onclick={()=>{window='new';resetSlots();}} disabled={busy}>New date range</button>
         </div>
+        {#if lineups.length}<label>Saved lineup<select value={lineups.some(r=>r.cycle_start===date)?date:''} onchange={(e)=>{window=e.currentTarget.value;resetSlots();}} disabled={busy}>
+          <option value="" disabled>Select a saved lineup</option>{#each lineups as r}<option value={r.cycle_start!}>{historyLabel(r)}</option>{/each}
+        </select></label>{/if}
+        <div class="date-range"><label>Lineup start date<input type="date" bind:value={dateFrom} disabled={busy}/></label><label>Lineup end date<input type="date" bind:value={dateTo} disabled={busy}/></label></div>
       {/if}
       {#if imported}<p class="notice">{imported} imported bundle line(s) already use contents from this {bundle.contents_mode==='fixed'?'bundle':'cycle'}. Changes apply only to new imports; those orders keep their selected coffees.</p>{/if}
       {#if !revision}<p>No contents saved yet. Imports for this {bundle.contents_mode==='fixed'?'bundle':'cycle'} are blocked until you save a complete lineup.</p>{/if}
@@ -132,7 +145,7 @@
         {/each}
       </div>
       <div class="actions"><button onclick={()=>slots=[...slots,{product_id:'',quantity:1}]} disabled={busy || slots.length>=20}>Add slot</button><button onclick={save} disabled={busy || !bundle.active || slots.some(s=>!s.product_id)}>Save contents</button></div>
-      <p class="hint">Bag-count CSVs must contain one original line per subscription, not an aggregated total. Quantities above the slot count are flagged; they never wrap around.</p>
+      <InfoPopover label="Subscription quantities help"><p class="hint">Bag-count CSVs must contain one original line per subscription, not an aggregated total. Quantities above the slot count are flagged; they never wrap around.</p></InfoPopover>
       <h4>Imported coffee history</h4>
       {#if bundle.imported_usage?.length}
         <div class="usage-table"><table><thead><tr><th>Coffee / product</th><th>Bags imported</th><th>Last production date</th></tr></thead>
@@ -140,7 +153,7 @@
         </table></div>
       {:else}<p>No bundle bags imported yet.</p>{/if}
       <h4>Lineup history</h4>
-      <p>Selections and imported usage, not shipment confirmation. Every save retains the prior revision. Imported counts exclude deleted imports.</p>
+      <InfoPopover label="Lineup history help"><p>Selections and imported usage, not shipment confirmation. Every save retains the prior revision. Imported counts exclude deleted imports.</p></InfoPopover>
       {#if !bundle.revisions.length}<p>No saved lineups yet.</p>{/if}
       {#each bundle.revisions as r}
         <details class="history"><summary>{historyLabel(r)} · {r.imported_lines} imported line(s) · saved {new Date(r.created_at).toLocaleString()}</summary>
@@ -152,6 +165,7 @@
 </section>
 
 <style>
+  .date-range {display:flex;flex-wrap:wrap;gap:12px;margin:16px 0;}
   .usage-table {overflow-x:auto;} table {width:100%;border-collapse:collapse;font-size:12px;} th,td {text-align:left;padding:8px;border-bottom:1px solid var(--border);}
   .bundles {color:var(--text);line-height:1.5;} p {font-size:13px;} .hint {color:var(--text-muted);}
   label {display:flex;flex-direction:column;gap:6px;font-size:12px;min-width:0;}

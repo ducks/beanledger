@@ -21,6 +21,8 @@
     onClose: () => void;
   } = $props();
 
+  let showBundlePacking = $state(false);
+
   const bundlePacks = $derived([...new Map(orders.filter(o=>o.bundle_line_id && o.bundle_snapshot).map(o=>[o.bundle_line_id!,o.bundle_snapshot!])).entries()]);
 
   let pickSort = $state<{ field: 'product' | 'size'; dir: 'asc' | 'desc' }>({
@@ -185,13 +187,14 @@
             Size {pickSort.field === 'size' ? (pickSort.dir === 'asc' ? '↑' : '↓') : ''}
           </button>
         </div>
+        {#if bundlePacks.length}<label class="bundle-toggle"><input type="checkbox" bind:checked={showBundlePacking}/> Show bundle packing</label>{/if}
         <button class="print-button" onclick={printPickList}>Print</button>
         <button class="close-button" onclick={onClose}>×</button>
       </div>
     </div>
 
     <div class="modal-body">
-      {#if bundlePacks.length}
+      {#if showBundlePacking && bundlePacks.length}
         <section class="bundle-packing" aria-label="Bundle packing">
           <div class="section-title">Bundle packing</div>
           <p>These bags are already included in the product totals below. Each entry is one original CSV line, not a customer shipping label.</p>
@@ -324,7 +327,9 @@
     margin-top: 2px;
   }
 
+  .bundle-toggle { font-size:12px; display:flex; align-items:center; gap:6px; }
   .header-actions {
+    flex-wrap: wrap;
     display: flex;
     gap: 8px;
     align-items: center;
