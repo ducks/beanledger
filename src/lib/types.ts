@@ -32,6 +32,7 @@ export interface Product {
 }
 
 export interface Order {
+  import_filename?: string | null;
   bundle_line_id?: string | null;
   bundle_snapshot?: import('./bundles').BundleSnapshot | null;
   id: string;

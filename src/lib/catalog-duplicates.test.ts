@@ -19,3 +19,11 @@ describe('catalog duplicate candidates',()=>{
     expect(nearbyProductWeights(rows,.01)).toEqual([]);
   });
 });
+
+it('weight review identity survives reordering and renames but changes with weights or membership', async()=>{
+  const {weightReviewSignature:key}=await import('./catalog-duplicates');
+  const a=product('a','A',.68), b=product('b','B',.683433);
+  expect(key([a,b])).toBe(key([b,{...a,name:'Renamed'}]));
+  expect(key([a,b])).not.toBe(key([a,{...b,lbs:.682}]));
+  expect(key([a,b])).not.toBe(key([a,b,product('c','C',.68)]));
+});

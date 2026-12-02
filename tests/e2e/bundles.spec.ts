@@ -128,6 +128,8 @@ test('roaster configures current and next lineups and previews bundles through t
   await page.getByRole('button',{name:'Import 3 Orders',exact:true}).click();
   await page.getByRole('button',{name:/Pick List/}).click();
   const packing=page.getByRole('region',{name:'Bundle packing'});
+  await expect(packing).toBeVisible();
+  await page.getByLabel('Show bundle packing').uncheck();
   await expect(packing).toHaveCount(0);
   await expect(page.locator('.pick-item')).toHaveCount(3);
   await page.getByLabel('Show bundle packing').check();

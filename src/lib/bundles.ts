@@ -16,6 +16,7 @@ export interface BundleRevision {
   components: BundleComponent[];
   created_at: string;
   imported_lines: number;
+  imported_slots?: {slot:number;product_id:string;name:string;line_count:number;bag_count:number}[];
 }
 export interface Bundle {
   id: string;
@@ -87,4 +88,48 @@ export function expandBundle(bundle: Bundle, revision: BundleRevision, quantity:
       if (!Number.isSafeInteger(expanded) || expanded > 100000) throw new Error('Expanded component quantity exceeds 100000.');
       return { ...c, quantity: expanded };
     });
+}
+
+/** API revisions are newest first; only the newest save defines each window. */
+export function latestLineups(bundle: Bundle): BundleRevision[] {
+  const seen = new Set<string | null>();
+  return bundle.revisions.filter(r => {
+    if (seen.has(r.cycle_start)) return false;
+    seen.add(r.cycle_start);
+    return r.cycle_start !== null;
+  });
+}
+
+export function lineupWindow(revision: BundleRevision) {
+  return {
+    key: revision.cycle_start!,
+    from: revision.date_from ?? revision.cycle_start!,
+    to: revision.date_to ?? cycleLabel(revision.cycle_start!).slice(-10)
+  };
+}
+
+/** Current/Next follow saved custom dates, not the stable, possibly older key. */
+export function planningWindows(bundle: Bundle | undefined, today: string) {
+  const lineups = bundle ? latestLineups(bundle).map(lineupWindow) : [];
+  const shift = (date:string, days:number) => {
+    const value = new Date(`${date}T00:00:00Z`);
+    value.setUTCDate(value.getUTCDate()+days);
+    return value.toISOString().slice(0,10);
+  };
+  // Stable keys can differ from edited dates; don't reuse an occupied key.
+  const unusedKey = (from:string) => {
+    let key=from;
+    while (lineups.some(r=>r.key===key)) key=shift(key,1);
+    return key;
+  };
+  const future = lineups.filter(r=>r.from>today).sort((a,b)=>a.from.localeCompare(b.from));
+  const active = lineups.find(r=>r.from<=today && today<=r.to);
+  const previous = lineups.filter(r=>r.to<today).sort((a,b)=>b.to.localeCompare(a.to))[0];
+  const from = previous && previous.to >= cycleStart(today) ? shift(previous.to,1) : cycleStart(today);
+  const defaultEnd = cycleLabel(cycleStart(today)).slice(-10);
+  const to = future[0] && future[0].from <= defaultEnd ? shift(future[0].from,-1) : defaultEnd;
+  const current = active ?? {key:unusedKey(from),from,to};
+  const start = shift(current.to,1);
+  const next = future[0] ?? {key:unusedKey(start),from:start,to:cycleLabel(start).slice(-10)};
+  return {current,next};
 }

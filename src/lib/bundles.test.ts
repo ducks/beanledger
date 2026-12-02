@@ -54,3 +54,22 @@ it('selects inclusive custom ranges and never falls back to superseded dates',()
   expect(revisionFor(changed,'2027-01-06')?.id).toBe('r2');
   expect(revisionFor(changed,'2027-01-07')).toBeUndefined();
 });
+
+it('Current/Next follow saved custom ranges and ignore superseded ranges', async()=>{
+  const {planningWindows}=await import('./bundles');
+  const active={...revision,id:'active',date_from:'2026-12-08',date_to:'2027-01-06'};
+  const next={...revision,id:'next',cycle_start:'2027-01-07',date_from:'2027-01-07',date_to:'2027-01-25'};
+  const windows=planningWindows({...bundle,revisions:[next,active,revision]},'2026-12-20');
+  expect(windows.current).toEqual({key:'2026-12-01',from:'2026-12-08',to:'2027-01-06'});
+  expect(windows.next).toEqual({key:'2027-01-07',from:'2027-01-07',to:'2027-01-25'});
+});
+
+it('keeps a custom future lineup in Next without reusing its stable key for Current', async()=>{
+  const {planningWindows}=await import('./bundles');
+  const future={...revision,date_from:'2026-12-08',date_to:'2027-01-09'};
+  const windows=planningWindows({...bundle,revisions:[future]},'2026-12-01');
+  expect(windows.current.from).toBe('2026-12-01');
+  expect(windows.current.to).toBe('2026-12-07');
+  expect(windows.current.key).not.toBe(future.cycle_start);
+  expect(windows.next).toEqual({key:'2026-12-01',from:'2026-12-08',to:'2027-01-09'});
+});
