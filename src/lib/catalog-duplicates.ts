@@ -31,3 +31,9 @@ export function nearbyProductWeights(products: Product[], toleranceGrams = 2) {
   }
   return pairs;
 }
+
+/** A review covers this exact set of product IDs and weights, independent of order. */
+export function weightReviewSignature(products: Pick<Product, 'id' | 'lbs'>[]): string {
+  return JSON.stringify(products.map(p => [p.id, p.lbs] as const)
+    .sort((a,b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+}

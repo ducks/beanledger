@@ -35,7 +35,7 @@ test('roaster journey: catalog → custom CSV → roast → inventory → archiv
     await page.getByRole('button',{name:/Packaging/}).click();
     await page.getByLabel('Bag type',{exact:true}).fill('Workflow shared bag');
     await page.getByLabel('Capacity (oz)',{exact:true}).fill('10.9');
-    await page.getByLabel('Count on hand',{exact:true}).fill('100');
+    await page.getByLabel('Count on hand (0 is OK)',{exact:true}).fill('100');
     await page.getByRole('button',{name:'Add bag type'}).click();
     await expect(page.getByRole('row').filter({hasText:'Workflow shared bag'})).toBeVisible();
     await closeModal();

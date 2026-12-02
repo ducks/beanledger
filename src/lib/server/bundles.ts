@@ -14,5 +14,13 @@ export async function loadBundles(tenantId: string, client?: PoolClient): Promis
     CROSS JOIN LATERAL jsonb_array_elements(l.snapshot->'components') c
     WHERE o.tenant_id=$1 AND c->>'product_id'=o.product_id
     GROUP BY l.bundle_id,o.product_id,c->>'name' ORDER BY last_production_date DESC,name`, [tenantId]);
+  const slots = await run(`SELECT l.revision_id, c.slot::int AS slot,
+    c.component->>'product_id' AS product_id, c.component->>'name' AS name,
+    count(*)::int AS line_count, sum((c.component->>'quantity')::int)::int AS bag_count
+    FROM bundle_import_lines l
+    CROSS JOIN LATERAL jsonb_array_elements(l.snapshot->'components') WITH ORDINALITY AS c(component,slot)
+    WHERE l.tenant_id=$1
+    GROUP BY l.revision_id,c.slot,c.component->>'product_id',c.component->>'name'`, [tenantId]);
+  for (const revision of revisions.rows) revision.imported_slots = slots.rows.filter(s => s.revision_id === revision.id);
   return bundles.rows.map(b => ({ ...b, imported_usage: usage.rows.filter(u=>u.bundle_id===b.id), revisions: revisions.rows.filter(r => r.bundle_id === b.id) as BundleRevision[] })) as Bundle[];
 }

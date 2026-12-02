@@ -9,7 +9,7 @@ import { handle, readBody, requireString, requireDate, requireId, requireEnum, r
 export const GET: RequestHandler = async ({ locals }) => {
   if (!locals.tenant) return json({ error: 'Unauthorized' }, { status: 401 });
   const today = new Date().toISOString().slice(0, 10);
-  return handle('List bundles', async () => json({ bundles: await loadBundles(locals.tenant!.id), current: cycleStart(today), next: nextCycle(today) }));
+  return handle('List bundles', async () => json({ bundles: await loadBundles(locals.tenant!.id), today, current: cycleStart(today), next: nextCycle(today) }));
 };
 
 export const POST: RequestHandler = async ({ request, locals }) => {

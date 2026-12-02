@@ -309,21 +309,19 @@ Groups with overrides show a blue "Override" badge in the roast planner.
 The pick list is your roasting schedule for the day.
 
 **To Generate:**
-1. Click **Pick List** button
-2. View organized list by roast group
-3. Each entry shows:
-   - Product name
-   - Quantity
-   - Total weight
-   - Manual badge (if applicable)
-4. Delete individual orders if needed (× button on hover)
+1. Click **Pick List**.
+2. Review the batch, package, and bundle sections.
+3. Click **Print**. Batch and bundle sections start on separate pages; the
+   package-size summary stays with the package lists.
 
 **Pick List Organization:**
-- Grouped by roast group
-- Sorted by product name
-- Aggregates multiple orders of same product (shows total quantity)
-- Includes batch counts for each group
-- Shows total roast count across all groups at top of batches section
+- Blends first, then single origins; coffees alphabetical within each type.
+- Products default to largest bags first; choose product-name sorting if useful.
+- Product rows show a checkbox, name, total quantity, and total weight.
+- Multiple order lines for the same product are combined; totals count distinct products.
+- Bundles appear last when present, with the originally imported contents.
+  Uncheck **Show bundle packing** to omit them; their bags stay in product totals.
+- Make order corrections in the roast planner, then reopen the pick list.
 
 ### Production Reports
 
@@ -485,7 +483,6 @@ Use when you have individual orders outside your CSV import system.
 4. Order appears immediately in roast planner
 
 **Manual orders are marked:**
-- With "M" badge in pick lists
 - In roast group product lists
 - Distinguishable from CSV imports
 
@@ -497,12 +494,9 @@ Use when you have individual orders outside your CSV import system.
 3. Click × button that appears
 4. Confirm deletion
 
-**From Pick List:**
-1. Open Pick List modal
-2. Find order to delete
-3. Hover and click × button
-4. Confirm deletion
-5. Pick list closes and data refreshes
+The pick list is for checking and printing. Make individual order changes in
+the roast planner. Bundle components must be corrected by deleting their source
+import and reimporting corrected contents.
 
 ### Why Manual Orders Are Separate
 
@@ -798,19 +792,24 @@ For technical issues or feature requests, contact your system administrator.
 
 - **Review duplicates:** only active products are candidates. Correct a matching
   name or nearby weight, or archive an unwanted product; resolved candidates
-  disappear after saving. Reviewing alone does not dismiss a candidate.
+  disappear after saving. For an intentional weight difference, select
+  **Reviewed — difference is intentional**. It stays dismissed for those exact
+  products and weights; changed weights or new products require review again.
+  Open **Reviewed weight differences → Review again** to undo.
 - **Packaging:** different named bags may share a size. Create each cafe's bag
-  with its own name and stock, then choose the intended bag in the product's
+  with its own name and stock (0 is fine to start), then choose the intended bag in the product's
   Packaging field. If multiple bags match a legacy product's size, assign one
   explicitly before completing its production day.
-- **Subscriptions:** in Catalog → Bundles, choose **New date range** or a
+- **Subscriptions:** in Catalog → Bundles, choose **Current**, **Next**, or a
   **Saved lineup**, set the inclusive start/end dates and contents, then save.
   Ranges cannot overlap for the same bundle. Production dates select the lineup;
   changing it does not rewrite already imported orders.
 - **Help:** information buttons hold explanatory text. Click or use the keyboard
   to open them, and press Escape to close.
-- **Pick List:** bundle packing is hidden initially. Enable **Show bundle packing**
-  when needed, including for printing. Bundle bags always remain in product totals.
+- **Pick List:** batches print first on a separate page. The size summary stays
+  with package lists, with blends first and single origins alphabetical. Bundle
+  packing prints last on a new page when present; uncheck **Show bundle packing**
+  to omit it. Bundle bags always remain in product totals.
 - **Adding products:** enter the human-readable name and choose a roast group;
   internal IDs are generated automatically. If the name already exists, check
   archived products and restore or use the existing product. Existing roast-group

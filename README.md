@@ -152,7 +152,16 @@ New products and changed names return a 409 conflict for an existing normalized
 name in the same tenant. Existing duplicate records remain editable without
 changing their name, so they can still be reviewed and archived.
 
-Packaging entry warns about nearby sizes. Different named bags can share a
+For nearby weights that are intentional, choose **Reviewed — difference is
+intentional**. Migration `020_weight_reviews.sql` stores this acknowledgement
+per tenant for the exact set of product IDs and weights. It survives reloads and
+other browsers; changes to a weight or the set of candidate products require review again.
+It does not dismiss matching product names, alter weights, or rewrite orders.
+Open **Reviewed weight differences** and select **Review again** to undo it.
+Stale submissions are rejected rather than acknowledging unseen changes.
+
+Packaging entry explains that bags may share a size. Stock starts at 0; enter
+your actual count when known. Different named bags can share a
 whole-gram size. Reusing the same size and name (case-insensitive, ignoring outer
 spaces), including an archived bag, returns 409 without changing stock. Inventory
 corrections still use the existing stock editor. These are review candidates, not
@@ -348,8 +357,9 @@ keeps history; use a new bundle for a different kind of offering.
   for each, so every component uses its own coffee weight and packaging assignment.
 - **Rotating** contents use distinct single-origin roast groups in ordered slots.
   The production date selects a lineup by its inclusive start and end dates.
-  Current and Next provide half-month defaults; **New date range** creates a
-  custom window, and **Saved lineup** opens an existing window for editing.
+  Current and Next follow the saved inclusive date windows and provide half-month
+  defaults for unscheduled periods. Edit either window's dates as needed;
+  **Saved lineup** opens existing windows, including older ones.
   Ranges for the same bundle cannot overlap. The editor's current date uses UTC.
 - **Quantity means bags:** each original subscription record takes one bag from
   each of the first N slots. Two records of quantity 2 become two bags of slot 1
@@ -385,9 +395,8 @@ inferred.
 Imports save a parent record with its original CSV record number, quantity,
 selected revision, and component name/weight snapshots. Expanded orders reference
 that record and participate in normal roast calculations and packaging consumption.
-The Pick List hides bundle packing by default. Enable **Show bundle packing**
-to include that section in the view and printout; its bags are already included
-in normal totals. The source identifier is an internal CSV-line identity,
+The Pick List includes bundle packing last when bundle orders exist. Uncheck
+**Show bundle packing** to omit it; its bags remain included in normal totals. The source identifier is an internal CSV-line identity,
 not a Shopify order/customer ID. Editing a lineup never remaps existing orders.
 Individual bundle component edits/removals are blocked: delete the source import
 and reimport corrected contents. Adding a manual product creates/updates a separate
@@ -433,3 +442,37 @@ creation path with a legacy roast-group ID. Run it with:
 ```sh
 CI=1 pnpm test:e2e feedback-workflows.spec.ts
 ```
+
+
+## Feedback follow-up: bundles and printed pick lists
+
+Bundle slots are cards with coffee weight and packaging details. **Filter by bag
+size** narrows the available product choices without changing existing selections
+or product weights. Already-selected single-origin roast groups are unavailable
+in other rotating slots. The picker shows saved-lineup usage and recent-selection
+warnings; each changed slot reports the imported source lines and bags that keep
+an earlier coffee. Past lineups show the latest saved selection per window;
+expand revisions to see earlier selections and their import counts. These are
+imported selections, not verified shipments. No lock or green-stock forecasting
+has been added.
+
+The pick list follows the supplied print design:
+
+1. Batch Pick List starts first and ends before the package section.
+2. Package Size Summary and Package Pick Lists stay in the same section. Blends
+   come first, then single origins; coffees are alphabetical within each type.
+   Products default to largest actual coffee weight first, with a name-sort option.
+3. Bundle Pick List starts on a new page, last, with one block per original CSV
+   line, preserved contents, quantities, weights, and source filename when available.
+
+Print headers repeat the roast date, and page footers include page numbers.
+Long sections continue onto additional pages without clipping. Group headings
+carry totals, rows have checkboxes, and the grand total counts distinct products
+rather than order lines. Bundle contents are included in the package totals once.
+The bundle section uses imported snapshots; ordinary product rows retain the
+existing current-catalog calculation behavior.
+
+Follow-up requires migration **020** before serving the updated app. Browser/API
+coverage is in `tests/e2e/feedback-followup.spec.ts`, including failure/retry,
+tenant isolation, review persistence/undo, same-size bags at zero stock, slot
+warnings, preserved imports, and short/long print PDF artifacts.

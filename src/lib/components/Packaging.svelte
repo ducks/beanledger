@@ -20,7 +20,7 @@
   let error = $state('');
   let label = $state('');
   let capacity = $state<number | undefined>(undefined);
-  let count = $state<number | undefined>(undefined);
+  let count = $state<number | undefined>(0);
   let draftCounts = $state<Record<string, number>>({});
 
   const nearbySizes = $derived(capacity && capacity > 0 ? packaging.filter(p => Math.abs(p.size_grams - Math.round((capacity ?? 0) * ($units === 'kg' ? 1 : 28.349523125))) <= 2) : []);
@@ -66,7 +66,7 @@
       if (!response.ok) throw new Error(data.error || 'Unable to add packaging');
       label = '';
       capacity = undefined;
-      count = undefined;
+      count = 0;
       await loadPackaging();
     } catch (cause) {
       error = cause instanceof Error ? cause.message : 'Unable to add packaging';
@@ -144,15 +144,16 @@
           <input type="number" min="0.1" step={$units === 'kg' ? '1' : '0.1'} bind:value={capacity} onwheel={(e) => e.currentTarget.blur()} />
         </label>
         <label>
-          <span>Count on hand</span>
+          <span>Count on hand (0 is OK)</span>
           <input type="number" min="0" step="1" bind:value={count} onwheel={(e) => e.currentTarget.blur()} />
         </label>
-        <button class="primary-button" type="submit" disabled={loading || !label.trim() || !Number.isFinite(capacity) || (capacity ?? 0) <= 0 || !Number.isInteger(count)}>
+        <button class="primary-button" type="submit" disabled={loading || !label.trim() || !Number.isFinite(capacity) || (capacity ?? 0) <= 0 || (!Number.isInteger(count) || (count ?? -1) < 0)}>
           Add bag type
         </button>
       </form>
+      {#if count == null}<p class="packaging-hint">Enter a stock count, or 0 if you are only setting up the bag type.</p>{/if}
       {#if nearbySizes.length}
-        <p role="status">Similar packaging already exists: {nearbySizes.map(p => `${p.label} (${p.size_grams} g)`).join(', ')}. Use a distinct name for a different bag at the same size, or edit existing stock to restock that bag.</p>
+        <p class="packaging-hint">Same size is OK. Existing bags: {nearbySizes.map(p => p.label).join(', ')}. Give this bag a different name to track its stock separately.</p>
       {/if}
 
       {#if untracked.length > 0}
@@ -165,7 +166,7 @@
       {#if loading && packaging.length === 0}
         <div class="empty">Loading packaging…</div>
       {:else if packaging.length === 0}
-        <div class="empty">Add the bag sizes you keep in stock. Product weights will match them automatically.</div>
+        <div class="empty">Add the bags you keep in stock, then assign each product to its packaging in Catalog.</div>
       {:else}
         <div class="table-container">
           <table>
@@ -228,6 +229,7 @@
 </div>
 
 <style>
+  .packaging-hint {font-size:13px;line-height:1.5;color:var(--text-muted);margin:8px 0 16px;}
   .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.78); display: flex; align-items: center; justify-content: center; z-index: 1100; }
   .modal { width: min(900px, 94vw); max-height: 88vh; display: flex; flex-direction: column; background: var(--bg-raised); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 20px 60px rgba(0,0,0,.7); }
   .modal-header { padding: 14px 20px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); }

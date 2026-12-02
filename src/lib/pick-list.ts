@@ -1,0 +1,35 @@
+import type { Order, Product, RoastGroup } from './types';
+import type { BundleSnapshot } from './bundles';
+
+export function roastGroupOrder(a:Pick<RoastGroup,'type'|'label'>, b:Pick<RoastGroup,'type'|'label'>) {
+  return (a.type === 'blend' ? 0 : 1) - (b.type === 'blend' ? 0 : 1) || a.label.localeCompare(b.label);
+}
+
+export function buildPickList(orders:Order[], products:Product[], groups:RoastGroup[]) {
+  const productById = new Map(products.map(p=>[p.id,p]));
+  const groupById = new Map(groups.map(g=>[g.id,g]));
+  const quantities = new Map<string,number>();
+  const sizeTotals = new Map<number,number>();
+  const bundles = new Map<string,{id:string;importId?:string|null;filename?:string|null;snapshot:BundleSnapshot}>();
+  for (const order of orders) {
+    quantities.set(order.product_id,(quantities.get(order.product_id)??0)+order.qty);
+    if (order.bundle_line_id && order.bundle_snapshot) bundles.set(order.bundle_line_id,{id:order.bundle_line_id,importId:order.import_batch_id,filename:order.import_filename,snapshot:order.bundle_snapshot});
+  }
+  const byGroup = new Map<string,{id:string;label:string;type:RoastGroup['type'];totalLbs:number;items:{productId:string;name:string;lbs:number;qty:number;totalLbs:number}[]}>();
+  let totalQty=0, totalLbs=0, productCount=0;
+  for (const [id,qty] of quantities) {
+    const p=productById.get(id); if(!p) continue;
+    const g=groupById.get(p.group_id); if(!g) continue;
+    const entry=byGroup.get(g.id)??{id:g.id,label:g.label,type:g.type,totalLbs:0,items:[]};
+    entry.items.push({productId:id,name:p.name,lbs:p.lbs,qty,totalLbs:p.lbs*qty});
+    entry.totalLbs+=p.lbs*qty; byGroup.set(g.id,entry);
+    sizeTotals.set(p.lbs,(sizeTotals.get(p.lbs)??0)+qty);
+    totalQty+=qty; totalLbs+=p.lbs*qty; productCount++;
+  }
+  return {
+    groups:[...byGroup.values()].sort(roastGroupOrder),
+    sizes:[...sizeTotals].map(([lbs,qty])=>({lbs,qty})).sort((a,b)=>b.lbs-a.lbs),
+    bundles:[...bundles.values()].sort((a,b)=>a.snapshot.name.localeCompare(b.snapshot.name) || (a.importId??'').localeCompare(b.importId??'') || a.snapshot.source_record-b.snapshot.source_record),
+    totalQty,totalLbs,productCount
+  };
+}
