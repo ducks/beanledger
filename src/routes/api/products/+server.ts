@@ -51,8 +51,8 @@ export const POST: RequestHandler = async ({ request, locals }) => {
       return json({ error: 'group_id does not name one of your roast groups' }, { status: 400 });
     }
     const result = await query(
-      `INSERT INTO products (id, name, lbs, group_id, active, created_at, tenant_id, packaging_mode, packaging_type_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+      `INSERT INTO products (id, name, lbs, group_id, active, created_at, tenant_id, packaging_mode, packaging_type_id, include_in_pick_list)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
        RETURNING *`,
       [
         optionalId(body) ?? newId('prod'),
@@ -62,7 +62,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
         optionalBoolean(body, 'active', true),
         optionalDate(body, 'created_at') ?? today(),
         tenantId,
-        choice?.mode ?? 'legacy', choice?.id ?? null
+        choice?.mode ?? 'legacy', choice?.id ?? null, optionalBoolean(body,'include_in_pick_list',true)
       ]
     );
     return json(result.rows[0], { status: 201 });
@@ -89,7 +89,7 @@ export const PUT: RequestHandler = async ({ request, locals }) => {
     }
     const result = await query(
       `UPDATE products
-       SET name = $2, lbs = $3, group_id = $4, active = $5, packaging_mode = COALESCE($7, packaging_mode),
+       SET include_in_pick_list = COALESCE($9,include_in_pick_list), name = $2, lbs = $3, group_id = $4, active = $5, packaging_mode = COALESCE($7, packaging_mode),
            packaging_type_id = CASE WHEN $7::text IS NULL THEN packaging_type_id ELSE $8::uuid END, updated_at = CURRENT_TIMESTAMP
        WHERE id = $1 AND tenant_id = $6
        RETURNING *`,
@@ -99,7 +99,7 @@ export const PUT: RequestHandler = async ({ request, locals }) => {
         requireNumber(body, 'lbs', { min: 0.001, max: 1000 }),
         groupId,
         optionalBoolean(body, 'active', true),
-        tenantId, choice?.mode ?? null, choice?.id ?? null
+        tenantId, choice?.mode ?? null, choice?.id ?? null, body.include_in_pick_list===undefined ? null : optionalBoolean(body,'include_in_pick_list',true)
       ]
     );
     if (!result.rows[0]) return json({ error: 'Product not found' }, { status: 404 });

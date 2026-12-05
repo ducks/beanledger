@@ -357,8 +357,14 @@ keeps history; use a new bundle for a different kind of offering.
   for each, so every component uses its own coffee weight and packaging assignment.
 - **Rotating** contents use distinct single-origin roast groups in ordered slots.
   The production date selects a lineup by its inclusive start and end dates.
-  Current and Next follow the saved inclusive date windows and provide half-month
-  defaults for unscheduled periods. Edit either window's dates as needed;
+  New rotating bundles have a start date and a repeat interval in days, weeks or
+  months. Current and Next calculate dates from that anchor (October 1 every two
+  weeks gives November 26–December 9, then December 10–23). Monthly schedules
+  clamp to month end without drifting from the original day. Existing bundles
+  without a schedule retain calendar half-month defaults. Saved lineup dates
+  stay authoritative, including after changing the rotation schedule. Contents
+  must still be assigned and saved for each window before importing.
+  Edit either window's dates as needed;
   **Saved lineup** opens existing windows, including older ones.
   Ranges for the same bundle cannot overlap. The editor's current date uses UTC.
 - **Quantity means bags:** each original subscription record takes one bag from
@@ -476,3 +482,22 @@ Follow-up requires migration **020** before serving the updated app. Browser/API
 coverage is in `tests/e2e/feedback-followup.spec.ts`, including failure/retry,
 tenant isolation, review persistence/undo, same-size bags at zero stock, slot
 warnings, preserved imports, and short/long print PDF artifacts.
+
+### Product selection and external picking
+
+Product selectors in manual orders, bundle slots, aliases and CSV mapping offer
+a search field, roast group filter and grouped product menu. Search matches
+product names, roast groups, sizes and packaging labels. Native menus avoid
+clipping the choices inside the manual-order dialog.
+
+In Catalog product creation/editing or CSV product creation, select **Exclude
+from printed product pick lists (keep roast totals)** for products picked
+externally, such as Trade orders. These products still contribute to roasting,
+the Batch Pick List and packaging consumption. They are omitted from Package
+Size Summary, Package Pick Lists and bundle packing components. Partially
+external bundles identify that only the remaining components appear; wholly
+external bundles are omitted. The current product setting controls printing.
+
+Migration `021_bundle_schedules_and_pick_lists.sql` adds optional bundle schedule
+fields and the product inclusion flag. Existing products remain included and
+existing bundle dates and imported selections are preserved.

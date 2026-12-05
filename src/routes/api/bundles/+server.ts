@@ -3,7 +3,7 @@ import type { RequestHandler } from './$types';
 import { withTransaction } from '$lib/db';
 import { newId } from '$lib/server/ids';
 import { loadBundles } from '$lib/server/bundles';
-import { cycleStart, nextCycle, cycleLabel, type BundleComponent } from '$lib/bundles';
+import { cycleStart, nextCycle, cycleLabel, scheduledWindow, type BundleComponent } from '$lib/bundles';
 import { handle, readBody, requireString, requireDate, requireId, requireEnum, requireNumber, optionalBoolean, ValidationError } from '$lib/server/validate';
 
 export const GET: RequestHandler = async ({ locals }) => {
@@ -17,11 +17,13 @@ export const POST: RequestHandler = async ({ request, locals }) => {
   const tenantId = locals.tenant.id;
   return handle('Create bundle', async () => {
     const body = await readBody(request);
+    const contentsMode = requireEnum(body,'contents_mode',['fixed','rotating']);
+    const schedule = readSchedule(body, contentsMode);
     try {
       return await withTransaction(async client => {
-        const result = await client.query(`INSERT INTO bundles (id,tenant_id,name,contents_mode,quantity_mode)
-          VALUES ($1,$2,$3,$4,$5) RETURNING *`, [newId('bundle'), tenantId, requireString(body, 'name'),
-          requireEnum(body, 'contents_mode', ['fixed','rotating']), requireEnum(body, 'quantity_mode', ['bags','packs'])]);
+        const result = await client.query(`INSERT INTO bundles (id,tenant_id,name,contents_mode,quantity_mode,schedule_start,schedule_interval,schedule_unit)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`, [newId('bundle'), tenantId, requireString(body, 'name'),
+          contentsMode, requireEnum(body, 'quantity_mode', ['bags','packs']), ...schedule]);
         return json(result.rows[0], { status: 201 });
       });
     } catch (err) {
@@ -37,9 +39,14 @@ export const PUT: RequestHandler = async ({ request, locals }) => {
   return handle('Update bundle', async () => {
     const body = await readBody(request);
     return withTransaction(async client => {
-      const result = await client.query('SELECT * FROM bundles WHERE id=$1 AND tenant_id=$2 FOR UPDATE', [requireId(body), tenantId]);
+      const result = await client.query('SELECT *, schedule_start::text FROM bundles WHERE id=$1 AND tenant_id=$2 FOR UPDATE', [requireId(body), tenantId]);
       const bundle = result.rows[0];
       if (!bundle) return json({error:'Bundle not found'}, {status:404});
+      if (body.schedule_start !== undefined) {
+        const schedule=readSchedule(body,bundle.contents_mode);
+        await client.query('UPDATE bundles SET schedule_start=$3,schedule_interval=$4,schedule_unit=$5 WHERE id=$1 AND tenant_id=$2',[bundle.id,tenantId,...schedule]);
+        return json({success:true});
+      }
       if (body.active !== undefined) {
         await client.query('UPDATE bundles SET active=$3 WHERE id=$1 AND tenant_id=$2', [bundle.id,tenantId,optionalBoolean(body,'active',true)]);
         return json({success:true});
@@ -50,7 +57,7 @@ export const PUT: RequestHandler = async ({ request, locals }) => {
       if (bundle.contents_mode === 'rotating') {
         cycle = requireDate(body,'cycle_start');
         dateFrom = body.date_from === undefined ? cycle : requireDate(body,'date_from');
-        dateTo = body.date_to === undefined ? cycleLabel(cycle).slice(-10) : requireDate(body,'date_to');
+        dateTo = body.date_to === undefined ? (bundle.schedule_start ? scheduledWindow(bundle,cycle).to : cycleLabel(cycle).slice(-10)) : requireDate(body,'date_to');
         if (dateFrom > dateTo) throw new ValidationError('The end date must be on or after the start date.');
         const overlap = await client.query(`SELECT 1 FROM (
           SELECT DISTINCT ON (cycle_start) cycle_start,date_from,date_to FROM bundle_revisions
@@ -84,3 +91,9 @@ export const PUT: RequestHandler = async ({ request, locals }) => {
     });
   });
 };
+
+function readSchedule(body:Record<string,unknown>, mode:string): [string|null,number|null,string|null] {
+  if(body.schedule_start===undefined && body.schedule_interval===undefined && body.schedule_unit===undefined) return [null,null,null];
+  if(mode!=='rotating') throw new ValidationError('Only rotating bundles have a schedule.');
+  return [requireDate(body,'schedule_start'),requireNumber(body,'schedule_interval',{integer:true,min:1,max:365}),requireEnum(body,'schedule_unit',['days','weeks','months'])];
+}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ProductPicker from './ProductPicker.svelte';
   import InfoPopover from './InfoPopover.svelte';
   import type { BundleSnapshot } from '$lib/bundles';
   import PackagingChoice from '$lib/components/PackagingChoice.svelte';
@@ -42,6 +43,7 @@
     cleanName: string;
     lbs: number;
     packaging: string;
+    excludeFromPickList: boolean;
     groupId: string;
     creatingNewGroup: boolean;
     newGroupLabel: string;
@@ -108,6 +110,7 @@
         cleanName: suggestedLabel ? `${suggestedLabel} - ${lbs >= 1 ? `${Math.round(lbs * 10) / 10}lb` : `${Math.round(lbs * 16 * 10) / 10}oz`}` : productName,
         lbs: lbs || 0,
         packaging: '',
+        excludeFromPickList: false,
         groupId: suggestedGroup?.id || groups[0]?.id || '',
         creatingNewGroup: false,
         newGroupLabel: suggestedLabel,
@@ -204,6 +207,7 @@
 
         const newProduct = {
           name: cleanName,
+          include_in_pick_list: !formData.excludeFromPickList,
           lbs: formData.lbs,
           ...packagingFields(formData.packaging),
           group_id: groupId,
@@ -565,20 +569,7 @@
 
                   {#if formData.mode === 'map'}
                     <div class="form-row">
-                      <label>
-                        Map to product:
-                        <select
-                          bind:value={formData.mapToProductId}
-                          class="group-select"
-                        >
-                          <option value="">Select a product...</option>
-                          {#each products.filter(p => p.active) as product}
-                            <option value={product.id}>
-                              {product.name} ({groups.find(g => g.id === product.group_id)?.label || '—'})
-                            </option>
-                          {/each}
-                        </select>
-                      </label>
+                      <ProductPicker products={products.filter(p=>p.active)} {groups} bind:value={formData.mapToProductId} label="Map to product"/>
                     </div>
                     <p class="alias-hint">
                       This will create an alias so "{match.productName}" automatically maps to the selected product on future imports.
@@ -683,7 +674,7 @@
                       </label>
                     </div>
 
-                    <PackagingChoice bind:value={formData.packaging}/>
+                    <PackagingChoice bind:value={formData.packaging}/><label><input type="checkbox" bind:checked={formData.excludeFromPickList}/> Exclude from printed product pick lists (keep roast totals)</label>
                   {/if}
 
                   <div class="form-actions">

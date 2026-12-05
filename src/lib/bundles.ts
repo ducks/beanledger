@@ -19,6 +19,9 @@ export interface BundleRevision {
   imported_slots?: {slot:number;product_id:string;name:string;line_count:number;bag_count:number}[];
 }
 export interface Bundle {
+  schedule_start?: string | null;
+  schedule_interval?: number | null;
+  schedule_unit?: 'days' | 'weeks' | 'months' | null;
   id: string;
   name: string;
   contents_mode: 'fixed' | 'rotating';
@@ -122,6 +125,20 @@ export function planningWindows(bundle: Bundle | undefined, today: string) {
     while (lineups.some(r=>r.key===key)) key=shift(key,1);
     return key;
   };
+  if (bundle?.schedule_start && bundle.schedule_interval && bundle.schedule_unit) {
+    const reference = today < bundle.schedule_start ? bundle.schedule_start : today;
+    const scheduled = scheduledWindow(bundle, reference);
+    const active = lineups.find(r=>r.from<=reference && reference<=r.to);
+    const previous = lineups.filter(r=>r.to<reference).sort((a,b)=>b.to.localeCompare(a.to))[0];
+    const future = lineups.filter(r=>r.from>reference).sort((a,b)=>a.from.localeCompare(b.from));
+    const from = previous && previous.to>=scheduled.from ? shift(previous.to,1) : scheduled.from;
+    const to = future[0] && future[0].from<=scheduled.to ? shift(future[0].from,-1) : scheduled.to;
+    const current = active ?? {key:unusedKey(from),from,to};
+    const start = shift(current.to,1);
+    const savedNext = lineups.filter(r=>r.from>=start).sort((a,b)=>a.from.localeCompare(b.from))[0];
+    const next = savedNext ?? {key:unusedKey(start),from:start,to:scheduledWindow(bundle,start).to};
+    return {current,next};
+  }
   const future = lineups.filter(r=>r.from>today).sort((a,b)=>a.from.localeCompare(b.from));
   const active = lineups.find(r=>r.from<=today && today<=r.to);
   const previous = lineups.filter(r=>r.to<today).sort((a,b)=>b.to.localeCompare(a.to))[0];
@@ -132,4 +149,31 @@ export function planningWindows(bundle: Bundle | undefined, today: string) {
   const start = shift(current.to,1);
   const next = future[0] ?? {key:unusedKey(start),from:start,to:cycleLabel(start).slice(-10)};
   return {current,next};
+}
+
+
+/** Anchor monthly arithmetic to the original day, avoiding Jan 31 -> Feb 28 -> Mar 28 drift. */
+export function scheduledWindow(bundle: Pick<Bundle,'schedule_start'|'schedule_interval'|'schedule_unit'>, date:string) {
+  if (!bundle.schedule_start || !Number.isInteger(bundle.schedule_interval) || bundle.schedule_interval!<1 || !bundle.schedule_unit) throw new Error('A start date and interval are required.');
+  const anchor = new Date(bundle.schedule_start+'T00:00:00Z');
+  const target = new Date(date+'T00:00:00Z');
+  const interval = bundle.schedule_interval!;
+  const boundary = (index:number) => {
+    if (bundle.schedule_unit === 'months') {
+      const first = new Date(anchor);
+      first.setUTCDate(1);
+      first.setUTCFullYear(anchor.getUTCFullYear(),anchor.getUTCMonth()+index*interval);
+      const lastDay = new Date(Date.UTC(first.getUTCFullYear(),first.getUTCMonth()+1,0)).getUTCDate();
+      first.setUTCDate(Math.min(anchor.getUTCDate(),lastDay));
+      return first;
+    }
+    return new Date(anchor.getTime()+index*interval*(bundle.schedule_unit==='weeks'?7:1)*86400000);
+  };
+  let index = bundle.schedule_unit==='months'
+    ? Math.max(0,Math.floor(((target.getUTCFullYear()-anchor.getUTCFullYear())*12+target.getUTCMonth()-anchor.getUTCMonth())/interval))
+    : Math.max(0,Math.floor((target.getTime()-anchor.getTime())/(interval*(bundle.schedule_unit==='weeks'?7:1)*86400000)));
+  if(index>0 && boundary(index)>target) index--;
+  const from=boundary(index).toISOString().slice(0,10);
+  const to=new Date(boundary(index+1).getTime()-86400000).toISOString().slice(0,10);
+  return {from,to};
 }

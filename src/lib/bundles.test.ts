@@ -73,3 +73,27 @@ it('keeps a custom future lineup in Next without reusing its stable key for Curr
   expect(windows.current.key).not.toBe(future.cycle_start);
   expect(windows.next).toEqual({key:'2026-12-01',from:'2026-12-08',to:'2027-01-09'});
 });
+
+it('uses start-anchored fortnightly windows from the reference design',async()=>{
+  const {scheduledWindow,planningWindows}=await import('./bundles');
+  const scheduled={...bundle,revisions:[],schedule_start:'2026-10-01',schedule_interval:2,schedule_unit:'weeks' as const};
+  expect(scheduledWindow(scheduled,'2026-12-04')).toEqual({from:'2026-11-26',to:'2026-12-09'});
+  expect(planningWindows(scheduled,'2026-12-04')).toEqual({current:{key:'2026-11-26',from:'2026-11-26',to:'2026-12-09'},next:{key:'2026-12-10',from:'2026-12-10',to:'2026-12-23'}});
+  expect(scheduledWindow(scheduled,'2026-12-10')).toEqual({from:'2026-12-10',to:'2026-12-23'});
+  expect(planningWindows(scheduled,'2026-09-01').current.from).toBe('2026-10-01');
+});
+it('anchors monthly intervals without end-of-month drift and handles leap years',async()=>{
+  const {scheduledWindow}=await import('./bundles');
+  const scheduled={schedule_start:'2028-01-31',schedule_interval:1,schedule_unit:'months' as const};
+  expect(scheduledWindow(scheduled,'2028-02-29')).toEqual({from:'2028-02-29',to:'2028-03-30'});
+  expect(scheduledWindow(scheduled,'2028-03-31')).toEqual({from:'2028-03-31',to:'2028-04-29'});
+  expect(scheduledWindow({...scheduled,schedule_start:'2026-12-31'},'2027-02-28')).toEqual({from:'2027-02-28',to:'2027-03-30'});
+});
+it('keeps saved custom lineups authoritative when a rotation schedule changes',async()=>{
+  const {planningWindows}=await import('./bundles');
+  const active={...revision,date_from:'2026-12-08',date_to:'2027-01-06'};
+  const result=planningWindows({...bundle,revisions:[active],schedule_start:'2026-10-01',schedule_interval:2,schedule_unit:'weeks'},'2026-12-20');
+  expect(result.current).toEqual({key:'2026-12-01',from:'2026-12-08',to:'2027-01-06'});
+  expect(result.next.from).toBe('2027-01-07');
+  expect(revisionFor({...bundle,revisions:[active]},'2026-12-20')?.id).toBe(active.id);
+});
