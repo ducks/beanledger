@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ProductPicker from './ProductPicker.svelte';
   import InfoPopover from './InfoPopover.svelte';
   import Bundles from './Bundles.svelte';
   import PackagingChoice from '$lib/components/PackagingChoice.svelte';
@@ -61,6 +62,7 @@
   let editingProduct = $state<Product | null>(null);
   let productPackaging = $state('');
   let productError = $state('');
+  let excludeFromPickList = $state(false);
   let productFormId = $state('');
   let productFormName = $state('');
   let productFormLbs = $state(0);
@@ -335,6 +337,7 @@
 
   function openCreateProductForm() {
     editingProduct = null;
+    excludeFromPickList = false;
     productPackaging = ''; productError = '';
     productFormId = '';
     productFormName = '';
@@ -345,6 +348,7 @@
 
   function openEditProductForm(product: Product) {
     editingProduct = product;
+    excludeFromPickList = product.include_in_pick_list === false;
     productPackaging = product.packaging_mode === 'tracked' ? product.packaging_type_id ?? '' : product.packaging_mode ?? 'legacy';
     productError = '';
     productFormId = product.id;
@@ -365,6 +369,7 @@
     const productData = {
       id: editingProduct ? productFormId : undefined,
       name: productFormName,
+      include_in_pick_list: !excludeFromPickList,
       ...packagingFields(productPackaging),
       lbs: productFormLbs,
       group_id: productFormGroupId,
@@ -859,15 +864,7 @@
         </div>
 
         <div class="form-group">
-          <label>Maps To Product</label>
-          <select bind:value={aliasFormProductId}>
-            <option value="">Select a product</option>
-            {#each products.filter(p => p.active) as product}
-              <option value={product.id}>
-                {product.name} ({groups.find(g => g.id === product.group_id)?.label || '—'})
-              </option>
-            {/each}
-          </select>
+          <ProductPicker products={products.filter(p=>p.active)} {groups} bind:value={aliasFormProductId} label="Maps To Product"/>
         </div>
       </div>
 
@@ -975,6 +972,7 @@
         </div>
 
         <div class="form-group"><PackagingChoice bind:value={productPackaging} allowLegacy={!!editingProduct && (editingProduct.packaging_mode ?? 'legacy') === 'legacy'} currentLabel={editingProduct?.packaging_label ?? ''}/></div>
+        <label class="pick-exclusion"><input type="checkbox" bind:checked={excludeFromPickList}/> Exclude from printed product pick lists (keep roast totals)</label>
         {#if productError}<p role="alert">{productError}</p>{/if}
         <div class="form-group">
           <label>Roast Group</label>
@@ -1004,6 +1002,7 @@
 </div>
 
 <style>
+  .pick-exclusion {display:flex;align-items:center;gap:8px;font-size:12px;} .pick-exclusion input {width:auto;}
   .modal-backdrop {
     position: fixed;
     inset: 0;

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ProductPicker from './ProductPicker.svelte';
   import InfoPopover from './InfoPopover.svelte';
   import { onMount } from 'svelte';
   import { cycleLabel, latestLineups, lineupWindow, planningWindows, type Bundle, type BundleRevision } from '$lib/bundles';
@@ -21,6 +22,12 @@
   let baseRevision = $state<string|null>(null);
   let name = $state('');
   let contentsMode = $state<'fixed'|'rotating'>('rotating');
+  let scheduleStart = $state(new Date().toISOString().slice(0,10));
+  let scheduleInterval = $state(2);
+  let scheduleUnit = $state<'days'|'weeks'|'months'>('weeks');
+  let editStart = $state('');
+  let editInterval = $state(2);
+  let editUnit = $state<'days'|'weeks'|'months'>('weeks');
   let quantityMode = $state<'bags'|'packs'>('bags');
   let error = $state('');
   let message = $state('');
@@ -73,6 +80,9 @@
   }
   function resetSlots() {
     const chosen=bundles.find(b=>b.id===selected);
+    editStart=chosen?.schedule_start ?? today;
+    editInterval=chosen?.schedule_interval ?? 2;
+    editUnit=chosen?.schedule_unit ?? 'weeks';
     const planning=planningWindows(chosen,today);
     current=planning.current.key; next=planning.next.key;
     const key=window==='current'?current:window==='next'?next:window;
@@ -87,7 +97,7 @@
   async function create() {
     busy=true; error='';
     try {
-      const created=await api('/api/bundles',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,contents_mode:contentsMode,quantity_mode:quantityMode})});
+      const created=await api('/api/bundles',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,contents_mode:contentsMode,quantity_mode:quantityMode,...(contentsMode==='rotating'?{schedule_start:scheduleStart,schedule_interval:scheduleInterval,schedule_unit:scheduleUnit}:{})})});
       selected=created.id; window='current'; name=''; await load();
     } catch(e) { error=e instanceof Error?e.message:'Could not create bundle'; }
     finally {busy=false;}
@@ -100,6 +110,15 @@
       if (bundle.contents_mode === 'rotating') window=date;
       await load(); message='Contents saved. Existing imported orders are unchanged.';
     } catch(e) {error=e instanceof Error?e.message:'Could not save contents';}
+    finally {busy=false;}
+  }
+  async function saveSchedule() {
+    if(!bundle) return;
+    busy=true;error='';
+    try {
+      await api('/api/bundles',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:bundle.id,schedule_start:editStart,schedule_interval:editInterval,schedule_unit:editUnit})});
+      window='current';await load();message='Schedule saved. Existing lineup dates and imported orders are unchanged.';
+    } catch(e) {error=e instanceof Error?e.message:'Could not save schedule';}
     finally {busy=false;}
   }
   async function archive() {
@@ -126,7 +145,7 @@
 <section aria-label="Bundles" class="bundles">
   <h3>Bundles</h3>
   <InfoPopover label="Bundles help"><p>Split subscription and sampler lines into existing products. Bag-count subscriptions take one bag from each slot in order; pack quantities multiply every component.</p></InfoPopover>
-  <InfoPopover label="Lineup dates help"><p>Rotating lineups use the <strong>production date</strong>: choose any inclusive start and end dates. Ranges for the same bundle must not overlap. The half-month buttons provide starting defaults; saved lineups can be edited without changing existing imports.</p></InfoPopover>
+  <InfoPopover label="Lineup dates help"><p>Rotating lineups use the <strong>production date</strong>: choose any inclusive start and end dates. Ranges for the same bundle must not overlap. A start date and frequency calculate new lineup windows automatically; legacy bundles keep half-month defaults until you set a schedule. saved lineups can be edited without changing existing imports.</p></InfoPopover>
   {#if error}<p role="alert" class="error">{error}</p><button onclick={()=>load().catch(e=>error=e.message)} disabled={busy}>Reload bundles</button>{/if}
   {#if message}<p role="status">{message}</p>{/if}
   {#if !ready && !error}<p>Loading bundles…</p>{/if}
@@ -137,6 +156,11 @@
         <label>CSV bundle name<input required maxlength="200" bind:value={name} placeholder="Exact incoming subscription or sampler name" /></label>
         <label>Contents<select bind:value={contentsMode}><option value="rotating">Rotating single origins</option><option value="fixed">Fixed sampler / pack</option></select></label>
         <label>CSV quantity means<select bind:value={quantityMode}><option value="bags">Bags — fill slots in order</option><option value="packs">Packs — multiply all components</option></select></label>
+        {#if contentsMode==='rotating'}
+          <label>Rotation start date<input type="date" bind:value={scheduleStart} required/></label>
+          <label>Repeat every<input type="number" min="1" max="365" step="1" bind:value={scheduleInterval} required/></label>
+          <label>Interval unit<select aria-label="Interval unit" bind:value={scheduleUnit}><option value="days">Days</option><option value="weeks">Weeks</option><option value="months">Months</option></select></label>
+        {/if}
         <button disabled={busy || !name.trim()}>Create bundle</button>
       </form>
     </details>
@@ -149,6 +173,13 @@
       <div class="bundle-header"><p><strong>{bundle.name}</strong><br/>{bundle.contents_mode==='rotating'?'Rotating single origins':'Fixed contents'} · Quantity means {bundle.quantity_mode}</p><button onclick={archive} disabled={busy}>{bundle.active?'Archive bundle':'Restore bundle'}</button></div>
       <InfoPopover label="Bundle matching help"><p class="hint">CSV names match exactly, ignoring case and outer spaces. Keep this name distinct from product names and import aliases. Bundle type and quantity meaning stay fixed; create a new bundle if those change.</p></InfoPopover>
       {#if bundle.contents_mode==='rotating'}
+        <p class="hint">{bundle.schedule_start ? `Every ${bundle.schedule_interval} ${bundle.schedule_unit}, starting ${bundle.schedule_start}` : 'Calendar half-month schedule (legacy)'}</p>
+        <details><summary>Edit rotation schedule</summary><form onsubmit={(e)=>{e.preventDefault();saveSchedule();}}>
+          <label>Schedule start date<input type="date" bind:value={editStart} required disabled={busy}/></label>
+          <label>Schedule repeat every<input type="number" min="1" max="365" step="1" bind:value={editInterval} required disabled={busy}/></label>
+          <label>Schedule interval unit<select aria-label="Schedule interval unit" bind:value={editUnit} disabled={busy}><option value="days">Days</option><option value="weeks">Weeks</option><option value="months">Months</option></select></label>
+          <button disabled={busy}>Save schedule</button>
+        </form><p class="hint">Sets defaults for unsaved lineups. Saved dates and imported coffees stay unchanged.</p></details>
         <div class="cycle-tabs" role="group" aria-label="Lineup cycle">
           <button class:active={date===current} aria-pressed={date===current} onclick={()=>{window='current';resetSlots();}} disabled={busy}>Current · {planningWindows(bundle,today).current.from} – {planningWindows(bundle,today).current.to}</button>
           <button class:active={date===next} aria-pressed={date===next} onclick={()=>{window='next';resetSlots();}} disabled={busy}>Next · {planningWindows(bundle,today).next.from} – {planningWindows(bundle,today).next.to}</button>
@@ -172,14 +203,7 @@
         {#each slots as slot,i}
           <div class="slot">
             <div class="slot-title"><strong>{bundle.quantity_mode === 'bags' ? `Bag ${i+1}` : `Coffee ${i+1}`}</strong><span>{bundle.quantity_mode === 'bags' ? `Included when CSV quantity is ${i+1} or more` : 'Included in every pack'}</span></div>
-            <label for="bundle-slot-{i}">Slot {i+1}<select aria-label="Slot {i+1}" id="bundle-slot-{i}" bind:value={slot.product_id} disabled={busy}>
-              <option value="">Choose a product and bag size</option>
-              {#if slot.product_id && !available.some(p=>p.id===slot.product_id)}<option value={slot.product_id}>Unavailable product — select a replacement</option>{/if}
-              {#if slot.product_id && available.some(p=>p.id===slot.product_id) && !filteredProducts.some(p=>p.id===slot.product_id)}
-                <option value={slot.product_id}>{products.find(p=>p.id===slot.product_id)?.name} · selected outside size filter</option>
-              {/if}
-              {#each filteredProducts as p}<option value={p.id} disabled={alreadySelected(p,i)}>{p.name} · {formatPackageSize(p.lbs,$units)} · {selectionHistory(p)}{alreadySelected(p,i)?' · already selected':''}</option>{/each}
-            </select></label>
+            <ProductPicker products={filteredProducts} {groups} bind:value={slot.product_id} label={`Slot ${i+1}`} disabled={busy} disabledIds={filteredProducts.filter(p=>alreadySelected(p,i)).map(p=>p.id)}/>
             {#if bundle.quantity_mode==='packs'}<label>Bags per pack<input type="number" min="1" max="1000" step="1" bind:value={slot.quantity} disabled={busy}/></label>{/if}
             <button onclick={()=>slots=slots.filter((_,index)=>index!==i)} disabled={busy || slots.length===1} aria-label="Remove slot {i+1}">Remove</button>
             {#if slot.product_id}

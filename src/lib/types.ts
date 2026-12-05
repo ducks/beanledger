@@ -19,6 +19,7 @@ export interface RoastGroup {
 }
 
 export interface Product {
+  include_in_pick_list?: boolean;
   packaging_mode?: 'legacy' | 'tracked' | 'untracked';
   packaging_type_id?: string | null;
   packaging_label?: string | null;

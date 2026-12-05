@@ -11,6 +11,7 @@
   import Catalog from './Catalog.svelte';
   import Settings from './Settings.svelte';
   import LeftoverConfirmModal from './LeftoverConfirmModal.svelte';
+  import ProductPicker from './ProductPicker.svelte';
   import Packaging from './Packaging.svelte';
 
   interface Props {
@@ -24,9 +25,9 @@
   let orders = $state<Order[]>([]);
   let leftovers = $state<Record<string, number>>({});
   let batchOverrides = $state<Record<string, number>>({});
-  let search = $state('');
+  let selectedProductId = $state('');
   let qty = $state(1);
-  let dropOpen = $state(false);
+
   let productionDate = $state(initialDate);
   let sortBy = $state<'type' | 'label' | 'batch_type' | 'needed'>('type');
   let importHistory: any;
@@ -40,7 +41,7 @@
   let showPackaging = $state(false);
   let showLeftoverConfirm = $state(false);
   let showManualAddModal = $state(false);
-  let selectedProduct = $state<Product | null>(null);
+  const selectedProduct = $derived(products.find(p=>p.id===selectedProductId) ?? null);
   let expandedGroups = $state<Set<string>>(new Set());
 
   onMount(async () => {
@@ -147,12 +148,6 @@
     products.filter((p) => p.active && groups.some((g) => g.id === p.group_id && g.active))
   );
 
-  const suggestions = $derived(
-    search.trim()
-      ? activeProducts.filter((p) => p.name.toLowerCase().includes(search.toLowerCase())).slice(0, 14)
-      : []
-  );
-
   const plan = $derived(
     groups.map((g) => ({
       ...g,
@@ -243,8 +238,7 @@
       orders = [...orders, await res.json()];
     }
 
-    search = '';
-    dropOpen = false;
+    selectedProductId = '';
   }
 
   async function updateLeftover(groupId: string, value: number) {
@@ -451,35 +445,7 @@
               placeholder="1"
             />
           </label>
-          <label>
-            <span class="label-text">Product</span>
-            <input
-              type="text"
-              placeholder="Search products..."
-              bind:value={search}
-              onfocus={() => (dropOpen = true)}
-              oninput={() => { dropOpen = true; selectedProduct = null; }}
-            />
-            {#if dropOpen && suggestions.length > 0}
-              <div class="dropdown">
-                {#each suggestions as product}
-                  <button
-                    class="dropdown-item"
-                    class:selected={selectedProduct?.id === product.id}
-                    onclick={() => { selectedProduct = product; search = product.name; dropOpen = false; }}
-                  >
-                    {product.name}
-                    <span class="meta">{formatPackageSize(product.lbs, $units)}</span>
-                  </button>
-                {/each}
-              </div>
-            {/if}
-            {#if dropOpen && search && suggestions.length === 0}
-              <div class="dropdown">
-                <div class="dropdown-empty">No products found</div>
-              </div>
-            {/if}
-          </label>
+          <ProductPicker products={activeProducts} {groups} bind:value={selectedProductId}/>
           <button
             class="add-product-btn"
             disabled={!selectedProduct}
@@ -487,9 +453,7 @@
               if (selectedProduct) {
                 addOrder(selectedProduct);
                 showManualAddModal = false;
-                search = '';
-                selectedProduct = null;
-                dropOpen = false;
+                selectedProductId = '';
               }
             }}
           >
@@ -680,60 +644,12 @@
     position: relative;
   }
 
-  .manual-add-form .dropdown {
-    position: absolute;
-    top: 100%;
-    left: 0;
-    right: 0;
-    background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: 4px;
-    margin-top: 4px;
-    max-height: 300px;
-    overflow-y: auto;
-    z-index: 1001;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-  }
 
-  .manual-add-form .dropdown-item {
-    width: 100%;
-    padding: 10px 12px;
-    border: none;
-    background: none;
-    text-align: left;
-    cursor: pointer;
-    font-size: 13px;
-    font-family: var(--font-family);
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    border-bottom: 1px solid var(--border-subtle);
-  }
 
-  .manual-add-form .dropdown-item:hover {
-    background: var(--bg-sunken);
-  }
 
-  .manual-add-form .dropdown-item.selected {
-    background: var(--accent);
-    color: var(--bg);
-  }
 
-  .manual-add-form .dropdown-item.selected .meta {
-    color: var(--bg);
-  }
 
-  .manual-add-form .dropdown-item .meta {
-    font-size: 11px;
-    color: var(--text-muted);
-  }
 
-  .manual-add-form .dropdown-empty {
-    padding: 10px 12px;
-    font-size: 13px;
-    color: var(--text-muted);
-    text-align: center;
-  }
 
   .add-product-btn {
     padding: 10px 16px;
@@ -781,38 +697,8 @@
     font-size: 14px;
   }
 
-  .dropdown {
-    position: absolute;
-    top: 100%;
-    left: 0;
-    right: 0;
-    background: var(--bg-raised);
-    border: 1px solid var(--border);
-    border-top: none;
-    border-radius: 0 0 4px 4px;
-    max-height: 300px;
-    overflow-y: auto;
-    z-index: 10;
-  }
 
-  .dropdown-item {
-    display: flex;
-    justify-content: space-between;
-    width: 100%;
-    padding: 8px 14px;
-    border: none;
-    background: none;
-    text-align: left;
-    cursor: pointer;
-    font-family: var(--font-family);
-    font-size: 12px;
-    color: var(--text);
-    border-bottom: 1px solid var(--border-subtle);
-  }
 
-  .dropdown-item:hover {
-    background: var(--bg-sunken);
-  }
 
   .meta {
     color: var(--text-muted);

@@ -96,6 +96,7 @@ test('roaster configures current and next lineups and previews bundles through t
   await page.getByRole('button',{name:/Catalog/}).click();
   await page.getByRole('button',{name:'Bundles',exact:true}).click();
   await page.getByLabel('CSV bundle name').fill('Subscription UI');
+  await page.getByLabel('Rotation start date',{exact:true}).fill(calendar.current);
   await page.getByRole('button',{name:'Create bundle',exact:true}).click();
   for(let i=0;i<3;i++) await page.getByRole('combobox',{name:`Slot ${i+1}`,exact:true}).selectOption(p[i].id);
   await page.getByRole('button',{name:'Save contents',exact:true}).click();

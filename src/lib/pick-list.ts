@@ -10,10 +10,14 @@ export function buildPickList(orders:Order[], products:Product[], groups:RoastGr
   const groupById = new Map(groups.map(g=>[g.id,g]));
   const quantities = new Map<string,number>();
   const sizeTotals = new Map<number,number>();
-  const bundles = new Map<string,{id:string;importId?:string|null;filename?:string|null;snapshot:BundleSnapshot}>();
+  const bundles = new Map<string,{id:string;importId?:string|null;filename?:string|null;externalComponents:boolean;snapshot:BundleSnapshot}>();
   for (const order of orders) {
+    if(productById.get(order.product_id)?.include_in_pick_list === false) continue;
     quantities.set(order.product_id,(quantities.get(order.product_id)??0)+order.qty);
-    if (order.bundle_line_id && order.bundle_snapshot) bundles.set(order.bundle_line_id,{id:order.bundle_line_id,importId:order.import_batch_id,filename:order.import_filename,snapshot:order.bundle_snapshot});
+    if (order.bundle_line_id && order.bundle_snapshot) {
+      const components=order.bundle_snapshot.components.filter(c=>productById.get(c.product_id)?.include_in_pick_list !== false);
+      if(components.length) bundles.set(order.bundle_line_id,{id:order.bundle_line_id,importId:order.import_batch_id,filename:order.import_filename,externalComponents:components.length!==order.bundle_snapshot.components.length,snapshot:{...order.bundle_snapshot,components}});
+    }
   }
   const byGroup = new Map<string,{id:string;label:string;type:RoastGroup['type'];totalLbs:number;items:{productId:string;name:string;lbs:number;qty:number;totalLbs:number}[]}>();
   let totalQty=0, totalLbs=0, productCount=0;

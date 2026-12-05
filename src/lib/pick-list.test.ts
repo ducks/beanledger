@@ -12,3 +12,21 @@ it('sorts by roast family and actual weight, counts distinct products and never 
   expect(list.totalQty).toBe(5); expect(list.productCount).toBe(3); expect(list.totalLbs).toBe(9.25);
   expect(list.bundles).toHaveLength(1);
 });
+
+it('excludes external-pick products from package and bundle rows without mutating roast inputs',async()=>{
+  const groups=[{id:'g',label:'House',type:'blend',roast_loss_pct:15,batch_type:'standard',components:[],active:true,created_at:''}] as RoastGroup[];
+  const products=[{id:'external',name:'Trade',group_id:'g',lbs:5,include_in_pick_list:false},{id:'local',name:'Local',group_id:'g',lbs:1}] as Product[];
+  const snapshot={bundle_id:'b',name:'Mixed bundle',revision_id:'r',cycle_start:null,quantity_mode:'packs' as const,source_name:'Mixed bundle',source_record:2,source_quantity:1,components:products.map(p=>({product_id:p.id,name:p.name,lbs:p.lbs,quantity:1,group_id:'g'}))};
+  const orders=products.map(p=>({product_id:p.id,qty:1,bundle_line_id:'line',bundle_snapshot:snapshot})) as Order[];
+  const before=JSON.stringify({orders,products});
+  const list=buildPickList(orders,products,groups);
+  expect(list.totalQty).toBe(1);expect(list.totalLbs).toBe(1);
+  expect(list.bundles[0].snapshot.components.map(c=>c.product_id)).toEqual(['local']);
+  expect(list.bundles[0].externalComponents).toBe(true);
+  expect(buildPickList([orders[0]],products,groups).bundles).toHaveLength(0);
+  expect(JSON.stringify({orders,products})).toBe(before);
+  const {calcGroup}=await import('./calc');
+  const roast=calcGroup(groups[0],orders,products,0,{standard:20});
+  const original=calcGroup(groups[0],orders,products.map(p=>({...p,include_in_pick_list:true})),0,{standard:20});
+  expect(roast.totalLbs).toBe(6);expect(roast.batchesUp).toBe(original.batchesUp);expect(roast.neededRoasted).toBe(original.neededRoasted);
+});
