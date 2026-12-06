@@ -1,4 +1,4 @@
-import { test, expect, TEST_USER, signupTenant } from './fixtures';
+import { test, expect, TEST_USER, signupTenant, pickProduct } from './fixtures';
 import { weightReviewSignature } from '../../src/lib/catalog-duplicates';
 
 async function setup(page:any) {
@@ -91,7 +91,7 @@ test('bundle cards show size choices, retained slot selections and printable sec
   await api.post('/api/orders',{data:{product_id:larger.id,qty:1,production_date:calendar.current}});
   await catalog(page); await page.getByRole('button',{name:'Bundles',exact:true}).click();
   await page.getByLabel('Filter by bag size').selectOption(String(.75));
-  await page.getByRole('combobox',{name:'Slot 1',exact:true}).selectOption(products[3].id);
+  await pickProduct(page,'Slot 1',products[3]);
   await expect(page.getByText(/2 imported source line\(s\) keep Kenya 12oz \(2 bag\(s\)\)/)).toBeVisible();
   await page.getByRole('button',{name:'Save contents',exact:true}).click();
   await expect(page.getByRole('status')).toContainText('Contents saved');

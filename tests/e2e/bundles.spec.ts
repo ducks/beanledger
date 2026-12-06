@@ -1,4 +1,4 @@
-import { test, expect, TEST_USER, signupTenant } from './fixtures';
+import { test, expect, TEST_USER, signupTenant, pickProduct } from './fixtures';
 import type { APIRequestContext } from '@playwright/test';
 
 async function setup(api:APIRequestContext) {
@@ -98,17 +98,17 @@ test('roaster configures current and next lineups and previews bundles through t
   await page.getByLabel('CSV bundle name').fill('Subscription UI');
   await page.getByLabel('Rotation start date',{exact:true}).fill(calendar.current);
   await page.getByRole('button',{name:'Create bundle',exact:true}).click();
-  for(let i=0;i<3;i++) await page.getByRole('combobox',{name:`Slot ${i+1}`,exact:true}).selectOption(p[i].id);
+  for(let i=0;i<3;i++) await pickProduct(page,`Slot ${i+1}`,p[i]);
   await page.getByRole('button',{name:'Save contents',exact:true}).click();
   await expect(page.getByRole('status')).toContainText('Contents saved');
   await page.getByRole('button',{name:/^Next ·/}).click();
-  await expect(page.getByRole('combobox',{name:'Slot 1',exact:true})).toHaveValue('');
-  for(let i=0;i<3;i++) await page.getByRole('combobox',{name:`Slot ${i+1}`,exact:true}).selectOption(p[i+1].id);
+  await expect(page.getByRole('combobox',{name:'Slot 1',exact:true})).toHaveAttribute('data-product-id','');
+  for(let i=0;i<3;i++) await pickProduct(page,`Slot ${i+1}`,p[i+1]);
   await expect(page.getByText(/Recently selected/).first()).toBeVisible();
   await page.getByRole('button',{name:'Save contents',exact:true}).click();
   await expect(page.getByRole('status')).toContainText('Contents saved');
   await page.getByRole('button',{name:/^Current ·/}).click();
-  await expect(page.getByRole('combobox',{name:'Slot 1',exact:true})).toHaveValue(p[0].id);
+  await expect(page.getByRole('combobox',{name:'Slot 1',exact:true})).toHaveAttribute('data-product-id',p[0].id);
   await page.screenshot({path:testInfo.outputPath('bundle-lineup-desktop.png'),fullPage:true});
   await page.setViewportSize({width:390,height:844});
   const catalog = page.locator('.modal').first();
