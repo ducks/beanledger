@@ -27,9 +27,9 @@ test('ledger expands orders, persists leftovers and fits both themes on mobile',
   for (const theme of ['light', 'dark']) {
     if (await page.locator('html').getAttribute('data-theme') !== theme) await page.getByRole('button', { name: 'Toggle theme' }).click();
     const pickList = page.getByRole('button', {name: 'Pick List', exact: true});
-    await pickList.hover();
-    await expect(pickList).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
-    await expect(pickList).toHaveCSS('border-bottom-color', theme === 'dark' ? 'rgb(240, 99, 75)' : 'rgb(210, 64, 42)');
+    // The workspace tools are one squared strip: shared borders, square corners.
+    await expect(pickList).toHaveCSS('border-top-left-radius', '0px');
+    await expect(page.locator('.workspace-actions').first()).toHaveCSS('border-top-style', 'solid');
     await page.screenshot({ path: testInfo.outputPath(`ledger-${theme}-desktop.png`), fullPage: true });
     await page.setViewportSize({ width: 390, height: 844 });
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);

@@ -71,6 +71,10 @@
   <header>
     <div class="container">
       <div class="brand">
+        <a href="/" class="brand-link" aria-label="Bean Ledger home">
+          <img class="brand-wordmark light-wordmark" src="/images/ledger/wordmark-primary.svg" alt="Bean Ledger" />
+          <img class="brand-wordmark dark-wordmark" src="/images/ledger/wordmark-on-dark.svg" alt="Bean Ledger" />
+        </a>
         {#if data.tenant}
           <span class="tenant-name">{data.tenant.name}</span>
         {/if}
@@ -118,7 +122,7 @@
     background: none;
     border: 1px solid currentColor;
     color: inherit;
-    border-radius: 4px;
+    border-radius: 0;
     padding: 0.2rem 0.6rem;
     cursor: pointer;
   }
@@ -312,7 +316,7 @@
     background: var(--button-dark);
     color: var(--text-inverse);
     border: 1px solid var(--button-dark);
-    border-radius: 4px;
+    border-radius: 0;
     font-size: 0.9rem;
     font-weight: 600;
     cursor: pointer;
@@ -355,19 +359,75 @@
     box-shadow: 0 0 0 4px rgb(236 235 230 / 12%);
   }
 
+  /* Top bar: the wordmark is the one brand mark on every signed-in screen. */
   header {
-    background: #0B0B0B;
-    color: #ECEBE6;
-    padding: 0.65rem 0;
+    background: var(--bg-raised);
+    color: var(--text);
+    border-bottom: 1px solid var(--text);
+    padding: 10px 0;
     font-family: var(--font-family);
     line-height: 1.5;
   }
-  .tenant-name, .username { color: #ECEBE6; font-size: 15px; }
-  .tenant-name { font-weight: 700; }
-  .theme-toggle, .theme-toggle:hover { color: #ECEBE6; background: transparent; }
-  header button { background: transparent; color: #ECEBE6; border-color: #55534D; border-radius: 0; font-family: inherit; font-size: 14px; font-weight: 500; }
+  .brand-link { display: block; line-height: 0; }
+  .brand-wordmark { width: 190px; height: auto; display: block; }
+  .dark-wordmark { display: none; }
+  :global([data-theme="dark"]) .brand-wordmark.light-wordmark { display: none; }
+  :global([data-theme="dark"]) .brand-wordmark.dark-wordmark { display: block; }
+  .tenant-name { padding-left: 16px; border-left: 1px solid var(--border); color: var(--text-muted); font-size: 13px; }
+  .username { color: var(--text-muted); font-size: 13px; }
+  .theme-toggle { width: 44px; height: 36px; border: 1px solid var(--border); border-radius: 0; background: var(--bg-raised); display: grid; place-items: center; }
+  .theme-toggle:hover { background: var(--bg-sunken); }
+  .theme-dot { width: 10px; height: 10px; border: 0; background: var(--text); }
+  :global([data-theme="dark"]) .theme-dot { background: var(--text); }
+  .theme-toggle:hover .theme-dot { box-shadow: none; }
+  header button:not(.theme-toggle) { background: var(--text); color: var(--bg); border: 1px solid var(--text); border-radius: 0; font-size: 13px; font-weight: 700; }
+  header button:not(.theme-toggle):hover { background: var(--text); opacity: 0.85; }
   :global(button), :global(input), :global(select), :global(textarea) { font-family: inherit; }
   :global(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+  /* Controls: square, one rule weight, the brand chevron on every dropdown. */
+  :global(select:not([multiple])) {
+    appearance: none;
+    -webkit-appearance: none;
+    border-radius: 0;
+    /* !important: component rules set the background shorthand, which would
+       otherwise wipe the chevron. Their background colour still applies. */
+    background-image: url('/images/ui/chevron.svg') !important;
+    background-repeat: no-repeat !important;
+    background-position: right 10px center !important;
+    background-size: 12px 12px !important;
+    padding-right: 32px !important;
+  }
+  :global([data-theme="dark"] select:not([multiple])) { background-image: url('/images/ui/chevron-on-dark.svg') !important; }
+  :global(input), :global(textarea), :global(button) { border-radius: 0; }
+  :global(input[type="checkbox"]), :global(input[type="radio"]) {
+    appearance: none;
+    -webkit-appearance: none;
+    flex: 0 0 auto;
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    border: 1.5px solid var(--text);
+    border-radius: 0;
+    background: var(--bg-raised);
+    display: inline-grid;
+    place-content: center;
+    vertical-align: middle;
+    cursor: pointer;
+  }
+  :global(input[type="checkbox"]:checked) { background: var(--text); }
+  :global(input[type="checkbox"]:checked::before) {
+    content: '';
+    width: 9px;
+    height: 5px;
+    border-left: 2px solid var(--bg);
+    border-bottom: 2px solid var(--bg);
+    transform: translateY(-1px) rotate(-45deg);
+  }
+  :global(input[type="checkbox"]:indeterminate::before) { content: ''; width: 8px; height: 2px; background: var(--text); }
+  :global(input[type="radio"]:checked::before) { content: ''; width: 8px; height: 8px; background: var(--text); }
+  :global(input[type="checkbox"]:disabled), :global(input[type="radio"]:disabled) { opacity: 0.5; cursor: not-allowed; }
   @media (max-width: 600px) { :global(:root) { --page-gutter: 16px; } }
-  @media (max-width: 480px) { .user-menu { gap: 0.5rem; } .username { display: none; } .brand { gap: 0.5rem; } }
+  @media (max-width: 480px) { .user-menu { gap: 0.5rem; } .username { display: none; } .brand { gap: 0.5rem; } .brand-wordmark { width: 140px; } .tenant-name { display: none; } }
+  header .container { flex-wrap: wrap; gap: 12px; }
 </style>

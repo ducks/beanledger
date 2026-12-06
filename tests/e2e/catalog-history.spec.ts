@@ -36,7 +36,8 @@ test('archiving a product and group preserves orders, snapshots and packaging re
     await expect(page.getByText('Production Reports', { exact: true })).toBeVisible();
   }).toPass();
   await expect(page.locator('.modal').getByText('Historical coffee', { exact: true })).toBeVisible();
-  await expect(page.locator('.size-label')).toHaveText('12 oz');
+  // Units by coffee weight is no longer part of Reports.
+  await expect(page.locator('.size-label')).toHaveCount(0);
   await page.locator('.modal .close-button').click();
   await page.getByRole('button', { name: /Catalog/ }).click();
   await expect(page.getByText('Historical coffee 12oz', { exact: true })).toHaveCount(0);

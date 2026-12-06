@@ -4,7 +4,9 @@
   import Bundles from './Bundles.svelte';
   import PackagingChoice from '$lib/components/PackagingChoice.svelte';
   import { packagingFields } from '$lib/packaging-choice';
-  import type { Product, RoastGroup, GroupType, BatchOverride, ImportAlias, CsvFormat } from '$lib/types';
+  import type { Product, RoastGroup, GroupType, BlendMethod, BatchOverride, ImportAlias, CsvFormat } from '$lib/types';
+  import { MAX_BLEND_COMPONENTS } from '$lib/types';
+  import { blendMethodOf, componentTotal } from '$lib/blends';
   import DuplicateReview from './DuplicateReview.svelte';
   import CsvFormatBuilder from './CsvFormatBuilder.svelte';
   import { units } from '$lib/stores/units';
@@ -50,6 +52,25 @@
   let formBatchType = $state('');
   let formRoastLossPct = $state(0);
   let formType = $state<GroupType>('blend');
+  type ComponentRow = { id?: string; name: string; pct: number | null; loss_pct: number | null };
+  let formBlendMethod = $state<BlendMethod>('pre');
+  let formComponents = $state<ComponentRow[]>([]);
+  const formComponentTotal = $derived(componentTotal(formComponents.map((c) => ({ pct: c.pct ?? 0 }))));
+  const formBatchWeight = $derived(batchTypes.find((b) => b.batch_type === formBatchType)?.weight_lbs ?? 20);
+  const componentsReady = $derived(
+    formType !== 'blend' ||
+    (formComponents.length === 0 ? formBlendMethod === 'pre' : Math.abs(formComponentTotal - 100) <= 0.01 && formComponents.every((c) => c.name.trim()))
+  );
+  function addComponent() {
+    if (formComponents.length < MAX_BLEND_COMPONENTS) formComponents = [...formComponents, { name: '', pct: null, loss_pct: null }];
+  }
+  function removeComponent(index: number) {
+    formComponents = formComponents.filter((_, i) => i !== index);
+  }
+  function setBlendMethod(method: BlendMethod) {
+    formBlendMethod = method;
+    if (method === 'post' && formComponents.length === 0) addComponent();
+  }
 
   // Alias form state
   let showAliasForm = $state(false);
@@ -291,6 +312,8 @@
     formBatchType = 'standard';
     formRoastLossPct = 0;
     formType = 'blend';
+    formBlendMethod = 'pre';
+    formComponents = [];
     showGroupForm = true;
   }
 
@@ -302,6 +325,10 @@
     formBatchType = group.batch_type;
     formRoastLossPct = group.roast_loss_pct;
     formType = group.type;
+    formBlendMethod = blendMethodOf(group);
+    formComponents = (Array.isArray(group.components) ? group.components : []).map((c) => ({
+      id: c.id, name: c.name, pct: c.pct, loss_pct: c.loss_pct ?? null
+    }));
     showGroupForm = true;
   }
 
@@ -317,7 +344,13 @@
       batch_type: formBatchType,
       roast_loss_pct: formRoastLossPct,
       type: formType,
-      components: [],
+      blend_method: formType === 'blend' ? formBlendMethod : 'pre',
+      components: formType === 'blend'
+        ? formComponents.map((c) => ({
+            id: c.id, name: c.name.trim(), pct: c.pct,
+            loss_pct: formBlendMethod === 'post' ? c.loss_pct : undefined
+          }))
+        : [],
       active: editingGroup?.active ?? true,
       created_at: new Date().toISOString().slice(0, 10)
     };
@@ -695,7 +728,7 @@
                   <td>{group.id}</td>
                   <td>{group.label}</td>
                   <td>{group.batch_type}</td>
-                  <td>{group.type.replace('_', ' ')}</td>
+                  <td>{group.type.replace('_', ' ')}{group.type === 'blend' && blendMethodOf(group) === 'post' ? ' · post-roast' : ''}</td>
                   <td>{group.roast_loss_pct}%</td>
                   <td>
                     <button
@@ -788,7 +821,7 @@
         </div>
         <InfoPopover label="CSV formats help"><p class="aliases-description">
           Define how to parse CSV exports from different sources. Each format
-          maps the CSV's product name and quantity columns into beanledger.
+          maps the CSV's product name and quantity columns into Bean Ledger.
         </p></InfoPopover>
         <div class="table-container">
           <table>
@@ -925,11 +958,67 @@
             placeholder="e.g., 15"
           />
         </div>
+
+        {#if formType === 'blend'}
+          <fieldset class="blend-method">
+            <legend>Blend method</legend>
+            <div class="method-toggle">
+              <button type="button" aria-pressed={formBlendMethod === 'pre'} onclick={() => setBlendMethod('pre')}>
+                <b>Pre-roast</b><span>Green blended, roasts as one</span>
+              </button>
+              <button type="button" aria-pressed={formBlendMethod === 'post'} onclick={() => setBlendMethod('post')}>
+                <b>Post-roast</b><span>Components roast separately</span>
+              </button>
+            </div>
+          </fieldset>
+
+          <div class="components">
+            <div class="components-head">
+              <span>{formBlendMethod === 'pre' ? 'Green components' : 'Components'} · {formComponents.length} of {MAX_BLEND_COMPONENTS}</span>
+              <span>{formBlendMethod === 'pre' ? '% of green blend, by weight' : '% of finished blend, by roasted weight'}</span>
+            </div>
+            {#if formComponents.length}
+              <div class="component-row component-labels" class:post={formBlendMethod === 'post'} aria-hidden="true">
+                <span>#</span><span>Coffee</span><span>Blend %</span>
+                <span>{formBlendMethod === 'post' ? 'Loss %' : `Per ${formatWeight(formBatchWeight, $units)}`}</span><span></span>
+              </div>
+            {/if}
+            {#each formComponents as component, i}
+              <div class="component-row" class:post={formBlendMethod === 'post'}>
+                <span class="component-number">{i + 1}</span>
+                <input aria-label="Component {i + 1} coffee name" type="text" maxlength="120" bind:value={component.name} placeholder="e.g., Brazil Cerrado" />
+                <input aria-label="Component {i + 1} blend percent" type="number" min="0" max="100" step="0.1" bind:value={component.pct} />
+                {#if formBlendMethod === 'post'}
+                  <input aria-label="Component {i + 1} roast loss percent" type="number" min="0" max="50" step="0.1" bind:value={component.loss_pct} placeholder={String(formRoastLossPct)} />
+                {:else}
+                  <span class="scoop">{formatWeight((formBatchWeight * (component.pct ?? 0)) / 100, $units)}</span>
+                {/if}
+                <button type="button" class="remove-component" aria-label="Remove component {i + 1}" onclick={() => removeComponent(i)}>×</button>
+              </div>
+            {/each}
+            {#if formComponents.length < MAX_BLEND_COMPONENTS}
+              <button type="button" class="add-component" onclick={addComponent}>+ Add component</button>
+            {/if}
+            {#if formComponents.length}
+              <div class="component-total" class:off={Math.abs(formComponentTotal - 100) > 0.01}>
+                <span>{formBlendMethod === 'post' ? `Blank loss % uses the group's ${formRoastLossPct}%` : `Full batch ${formatWeight(formBatchWeight, $units)} green`}</span>
+                <b>Total {formComponentTotal}%{Math.abs(formComponentTotal - 100) <= 0.01 ? ' ✓' : ' · needs 100%'}</b>
+              </div>
+            {/if}
+            <p class="component-help">
+              {#if formBlendMethod === 'pre'}
+                Components are optional. With them, the pick list shows how much of each green coffee to scoop into every batch.
+              {:else}
+                Each component roasts on this group's batch type and keeps its own leftover. Components stay separate from single origin groups with the same name.
+              {/if}
+            </p>
+          </div>
+        {/if}
       </div>
 
       <div class="form-footer">
         <button class="cancel-button" onclick={closeGroupForm}>Cancel</button>
-        <button class="save-button" onclick={saveGroup} disabled={groupBusy || !formLabel.trim() || !formBatchType}>
+        <button class="save-button" onclick={saveGroup} disabled={groupBusy || !formLabel.trim() || !formBatchType || !componentsReady}>
           {editingGroup ? 'Update' : 'Create'}
         </button>
       </div>
@@ -1016,13 +1105,13 @@
   .modal {
     background: var(--bg-raised);
     border: 1px solid var(--border);
-    border-radius: 8px;
+    border-radius: 0;
     width: 900px;
     max-width: calc(100vw - 32px);
     max-height: 88vh;
     display: flex;
     flex-direction: column;
-    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7);
+    box-shadow: none;
   }
 
   .modal-header {
@@ -1108,7 +1197,7 @@
     padding: 6px 12px;
     background: var(--bg);
     border: 1px solid var(--border);
-    border-radius: 4px;
+    border-radius: 0;
     color: var(--text);
     font-family: var(--font-family);
     font-size: 12px;
@@ -1124,7 +1213,7 @@
     color: var(--bg);
     text-decoration: none;
     border: none;
-    border-radius: 4px;
+    border-radius: 0;
     font-size: 11px;
     font-weight: 600;
     cursor: pointer;
@@ -1138,7 +1227,7 @@
   .aliases-description {
     font-size: 11px;
     color: var(--text-muted);
-    margin: -8px 0 16px 0;
+    margin: 0 0 16px 0;
     line-height: 1.5;
   }
 
@@ -1149,7 +1238,7 @@
     padding: 8px 12px;
     background: var(--danger-bg);
     border: 1px solid var(--danger-border);
-    border-radius: 4px;
+    border-radius: 0;
     margin-bottom: 12px;
     font-size: 12px;
     color: var(--danger);
@@ -1205,7 +1294,7 @@
     padding: 4px 10px;
     background: var(--accent);
     border: none;
-    border-radius: 3px;
+    border-radius: 0;
     color: var(--bg);
     font-size: 10px;
     cursor: pointer;
@@ -1225,7 +1314,7 @@
     padding: 4px 10px;
     background: none;
     border: 1px solid var(--accent);
-    border-radius: 3px;
+    border-radius: 0;
     color: var(--accent);
     font-size: 10px;
     cursor: pointer;
@@ -1241,7 +1330,7 @@
     padding: 4px 10px;
     background: none;
     border: 1px solid var(--danger);
-    border-radius: 3px;
+    border-radius: 0;
     color: var(--danger);
     font-size: 10px;
     cursor: pointer;
@@ -1267,12 +1356,12 @@
   .form-modal {
     background: var(--bg-raised);
     border: 1px solid var(--border);
-    border-radius: 8px;
+    border-radius: 0;
     width: 500px;
     max-height: 90vh;
     display: flex;
     flex-direction: column;
-    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.8);
+    box-shadow: none;
   }
 
   .form-header {
@@ -1314,7 +1403,7 @@
     width: 100%;
     padding: 8px 12px;
     border: 1px solid var(--border);
-    border-radius: 4px;
+    border-radius: 0;
     background: var(--bg);
     color: var(--text);
     font-family: var(--font-family);
@@ -1326,6 +1415,29 @@
     color: var(--text-muted);
     cursor: not-allowed;
   }
+
+  .blend-method { border: 0; padding: 0; margin: 0 0 16px; }
+  .blend-method legend { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px; padding: 0; }
+  .method-toggle { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--text); }
+  .method-toggle button { display: flex; flex-direction: column; gap: 2px; text-align: left; padding: 10px 12px; border: 0; background: var(--bg-raised); color: var(--text); font-family: var(--font-family); font-size: 13px; cursor: pointer; }
+  .method-toggle button + button { border-left: 1px solid var(--text); }
+  .method-toggle button span { font-size: 11px; color: inherit; opacity: 0.8; }
+  .method-toggle button[aria-pressed='true'] { background: var(--text); color: var(--bg); }
+  .components { display: flex; flex-direction: column; gap: 8px; }
+  .components-head { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 11px; color: var(--text-muted); }
+  .components-head span:first-child { text-transform: uppercase; letter-spacing: 0.05em; }
+  .component-row { display: grid; grid-template-columns: 20px minmax(0, 1fr) 80px 96px 36px; gap: 8px; align-items: center; }
+  .component-labels { font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); border-bottom: 2px solid var(--text); padding-bottom: 4px; }
+  .component-row input { width: 100%; min-width: 0; box-sizing: border-box; padding: 7px 8px; border: 1px solid var(--border); border-radius: 0; background: var(--bg); color: var(--text); font-family: var(--font-family); font-size: 13px; }
+  .component-row input[type='number'] { text-align: right; }
+  .component-number { color: var(--text-muted); font-size: 12px; }
+  .scoop { text-align: right; font-weight: 700; font-size: 13px; }
+  .remove-component { height: 32px; border: 1px solid var(--border); border-radius: 0; background: none; color: var(--text-muted); cursor: pointer; font-size: 16px; }
+  .add-component { align-self: flex-start; padding: 7px 12px; border: 1px dashed var(--text-muted); border-radius: 0; background: none; color: var(--text); font-family: var(--font-family); font-size: 12px; cursor: pointer; }
+  .component-total { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; padding-top: 6px; border-top: 1px solid var(--border); }
+  .component-total span { color: var(--text-muted); }
+  .component-total.off b { color: var(--danger); }
+  .component-help { margin: 0; padding: 10px 12px; background: var(--bg-sunken); font-size: 12px; line-height: 1.5; }
 
   .form-row {
     display: grid;
@@ -1345,7 +1457,7 @@
     padding: 8px 16px;
     background: var(--accent);
     border: none;
-    border-radius: 4px;
+    border-radius: 0;
     color: var(--bg);
     font-size: 12px;
     font-weight: 600;
@@ -1361,7 +1473,7 @@
     padding: 8px 16px;
     background: none;
     border: 1px solid var(--border);
-    border-radius: 4px;
+    border-radius: 0;
     color: var(--text-muted);
     font-size: 12px;
     cursor: pointer;

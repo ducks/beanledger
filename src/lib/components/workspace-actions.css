@@ -1,17 +1,19 @@
-/* These open dialogs, so retain button semantics rather than ARIA tabs. */
+/* These open dialogs, so retain button semantics rather than ARIA tabs.
+   One squared strip: buttons share borders, the open one is filled. */
 .workspace-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
-  align-items: center;
+  align-items: stretch;
+  border: 1px solid var(--text);
+  background: var(--bg-raised);
 }
 .workspace-actions .action-button {
-  min-height: 44px;
-  padding: 12px 10px;
+  min-height: 40px;
+  padding: 9px 14px;
   border: 0;
-  border-bottom: 2px solid transparent;
+  border-left: 1px solid var(--text);
   border-radius: 0;
-  background: transparent;
+  background: var(--bg-raised);
   color: var(--text);
   font-family: var(--font-family);
   font-size: 13px;
@@ -20,16 +22,13 @@
   white-space: nowrap;
   cursor: pointer;
 }
-.workspace-actions .action-button:hover:not(:disabled),
-.workspace-actions .action-button:focus-visible,
+.workspace-actions .action-button:first-child { border-left: 0; }
+.workspace-actions .action-button:hover:not(:disabled) { background: var(--bg-sunken); }
 .workspace-actions .action-button.open {
-  border-bottom-color: #D2402A;
+  background: var(--text);
+  color: var(--bg);
 }
-[data-theme="dark"] .workspace-actions .action-button:hover:not(:disabled),
-[data-theme="dark"] .workspace-actions .action-button:focus-visible,
-[data-theme="dark"] .workspace-actions .action-button.open {
-  border-bottom-color: #F0634B;
-}
+.workspace-actions .action-button:focus-visible { outline-offset: -3px; }
 .workspace-actions .action-button:disabled {
   color: var(--text-muted);
   cursor: not-allowed;

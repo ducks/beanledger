@@ -180,12 +180,14 @@
   }
 </script>
 
+<svelte:head><title>Roast days · Bean Ledger</title></svelte:head>
+
 <div class="dashboard">
   <header>
-    <a href="/" class="title">
-      <h1><img class="wordmark light-wordmark" src="/images/ledger/wordmark-primary.svg" alt="BeanLedger" /><img class="wordmark dark-wordmark" src="/images/ledger/wordmark-on-dark.svg" alt="BeanLedger" /></h1>
-      <p>Coffee roaster production planner</p>
-    </a>
+    <div class="title">
+      <p class="kicker">Roast days</p>
+      <h1>Production schedule</h1>
+    </div>
     <div class="header-actions">
       <div class="workspace-actions" role="group" aria-label="Workspace tools">
       <button class="action-button" class:open={showCatalog} aria-haspopup="dialog" onclick={() => showCatalog = true}>
@@ -341,24 +343,20 @@
     flex-wrap: wrap;
     gap: 1rem;
     justify-content: space-between;
-    align-items: center;
-    margin-bottom: 2rem;
-    padding: 1rem 0 1.5rem;
-    border-bottom: 1px solid var(--border);
+    align-items: flex-end;
+    margin-bottom: 1.5rem;
+    padding: 0 0 16px;
+    border-bottom: 2px solid var(--text);
   }
 
   h1 {
     color: var(--text);
-    font-size: 2rem;
+    font-size: 24px;
     margin: 0;
   }
 
-  .title { min-width: 0; text-decoration: none; }
-  .title p { margin: 10px 0 0; color: var(--text-muted); font-size: 11px; }
-  .wordmark { display: block; width: 270px; max-width: 100%; height: auto; }
-  .dark-wordmark { display: none; }
-  :global([data-theme="dark"]) .light-wordmark { display: none; }
-  :global([data-theme="dark"]) .dark-wordmark { display: block; }
+  .title { min-width: 0; }
+  .kicker { margin: 0 0 6px; color: var(--text-muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.12em; }
 
   .header-actions {
     display: flex;
@@ -370,23 +368,16 @@
 
 
   .primary-button {
-    padding: 10px 14px;
-    background: var(--muted-green);
-    color: var(--bg);
-    border: none;
+    min-height: 40px;
+    padding: 9px 14px;
+    background: var(--accent);
+    color: #FFFFFF;
+    border: 1px solid var(--accent);
     border-radius: 0;
     cursor: pointer;
-    font-size: 11px;
-    font-weight: 600;
+    font-size: 13px;
+    font-weight: 700;
     font-family: var(--font-family);
-  }
-
-  @media (min-width: 1000px) {
-    header { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: end; gap: 24px; padding-bottom: 0; }
-    .header-actions { display: contents; }
-    header :global(.workspace-actions) { justify-content: center; margin-bottom: -1px; }
-    .title { padding-bottom: 14px; }
-    .primary-button { margin-bottom: 14px; }
   }
 
   @media (max-width: 600px) {
@@ -396,7 +387,7 @@
   }
 
   .primary-button:hover:not(:disabled) {
-    background: var(--muted-green-hover);
+    background: var(--accent-hover);
   }
 
   .primary-button:disabled {
@@ -409,7 +400,7 @@
     color: var(--danger);
     padding: 1rem;
     border: 1px solid var(--danger-border);
-    border-radius: 8px;
+    border-radius: 0;
     margin-bottom: 1rem;
   }
 
@@ -540,7 +531,7 @@
   .modal {
     background: var(--bg);
     border: 2px solid var(--border);
-    border-radius: 8px;
+    border-radius: 0;
     padding: 2rem;
     max-width: 500px;
     width: 90%;
@@ -560,7 +551,7 @@
     margin: 1.5rem 0;
     padding: 1rem;
     background: var(--bg-raised);
-    border-radius: 4px;
+    border-radius: 0;
   }
 
   .date-picker-section label {
@@ -575,7 +566,7 @@
     width: 100%;
     padding: 0.5rem;
     border: 1px solid var(--border);
-    border-radius: 4px;
+    border-radius: 0;
     font-family: var(--font-family);
     font-size: 1rem;
   }
@@ -592,7 +583,7 @@
     background: var(--muted-green);
     color: var(--bg);
     border: none;
-    border-radius: 4px;
+    border-radius: 0;
     cursor: pointer;
     font-family: var(--font-family);
     font-size: 0.9rem;

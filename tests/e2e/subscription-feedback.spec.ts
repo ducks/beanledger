@@ -1,4 +1,4 @@
-import {test,expect,TEST_USER,signupTenant} from './fixtures';
+import {test,expect,TEST_USER,signupTenant, pickProduct } from './fixtures';
 import {scheduledWindow} from '../../src/lib/bundles';
 import type {Page} from '@playwright/test';
 async function setup(page:Page) {
@@ -42,7 +42,7 @@ test('manual group search is usable on mobile and external products stay in roas
  const {include_in_pick_list:_ignored,...external}=products[1];expect((await api.put('/api/products',{data:external})).ok()).toBe(true);expect((await (await api.get('/api/products')).json()).find((p:any)=>p.id===external.id).include_in_pick_list).toBe(false);
  await api.post('/api/production-days',{data:{production_date:date,status:'active'}});await api.post('/api/orders',{data:{product_id:external.id,qty:50,production_date:date}});
  await page.goto(`/planner?date=${date}`);await page.waitForLoadState('networkidle');await page.setViewportSize({width:390,height:844});await page.getByRole('button',{name:'+ Add Manual Product',exact:true}).click();
- await page.getByLabel('Search product',{exact:true}).fill('Alpha');await page.getByRole('combobox',{name:'Product roast group',exact:true}).selectOption(groups[0].id);await page.getByRole('combobox',{name:'Product',exact:true}).selectOption(products[0].id);
+ await pickProduct(page,'Product',products[0]);
  await expect(page.locator('.manual-add-modal')).toBeVisible();expect(await page.locator('.manual-add-modal').evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);await page.screenshot({path:info.outputPath('manual-picker-mobile.png'),fullPage:true});
  await page.getByRole('button',{name:'Add Product',exact:true}).click();await expect.poll(async()=> (await (await api.get(`/api/orders?date=${date}`)).json()).length).toBe(2);
  await page.setViewportSize({width:1280,height:900});await page.getByRole('button',{name:/Pick List/}).click();await expect(page.locator('.batch-row').filter({hasText:'Wholesale coffee'})).toBeVisible();await expect(page.locator('.pick-item')).toHaveCount(1);await expect(page.locator('.pick-item')).toContainText('Alpha retail');await expect(page.getByRole('region',{name:'Package Pick Lists'})).not.toContainText('Trade external');

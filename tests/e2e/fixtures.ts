@@ -99,3 +99,13 @@ export const test = base.extend<{ seed: void }>({
 });
 
 export { expect };
+
+/** Choose a product in a ProductPicker the way a roaster does: open it,
+ *  type, then pick the matching option. */
+export async function pickProduct(page: import('@playwright/test').Page, label: string, product: { id: string; name: string }) {
+  const box = page.getByRole('combobox', { name: label, exact: true });
+  await box.click();
+  await box.fill(product.name);
+  await page.locator(`[role="option"][data-product-id="${product.id}"]`).click();
+  await expect(box).toHaveAttribute('data-product-id', product.id);
+}

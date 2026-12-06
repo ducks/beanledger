@@ -1,4 +1,4 @@
-import { test, expect, TEST_USER } from './fixtures';
+import { test, expect, TEST_USER, pickProduct } from './fixtures';
 import { Client } from 'pg';
 
 async function setup(page: any) {
@@ -148,7 +148,7 @@ test('custom subscription ranges survive reload, reject overlaps and preserve im
   await page.getByLabel('Lineup end date').fill('2027-01-09');
   await page.getByRole('button',{name:'Remove slot 3',exact:true}).click();
   await page.getByRole('button',{name:'Remove slot 2',exact:true}).click();
-  await page.getByRole('combobox',{name:'Slot 1',exact:true}).selectOption(product.id);
+  await pickProduct(page,'Slot 1',product);
   await page.getByRole('button',{name:'Save contents',exact:true}).click();
   await expect(page.getByRole('status')).toContainText('Contents saved');
   let bundle=(await (await api.get('/api/bundles')).json()).bundles[0];

@@ -2,6 +2,7 @@
   import type { RoastGroup } from '$lib/types';
   import type { GroupCalc } from '$lib/calc';
   import { formatWeight, parseWeight, toUnits, unitLabel } from '$lib/calc';
+  import { leftoverKey } from '$lib/blends';
 
   let {
     groups,
@@ -16,18 +17,18 @@
     units: 'lbs' | 'kg';
     onConfirm: () => void;
     onCancel: () => void;
-    onUpdateLeftover: (groupId: string, value: number) => void;
+    onUpdateLeftover: (groupId: string, value: number, componentId?: string) => void;
   } = $props();
 
   let manuallyChecked = $state<Set<string>>(new Set());
 
-  function handleLeftoverUpdate(groupId: string, value: number) {
-    manuallyChecked = new Set(manuallyChecked).add(groupId);
-    onUpdateLeftover(groupId, value);
+  function handleLeftoverUpdate(groupId: string, value: number, componentId?: string) {
+    manuallyChecked = new Set(manuallyChecked).add(leftoverKey(groupId, componentId));
+    onUpdateLeftover(groupId, value, componentId);
   }
 
-  function handleFocus(groupId: string) {
-    manuallyChecked = new Set(manuallyChecked).add(groupId);
+  function handleFocus(groupId: string, componentId?: string) {
+    manuallyChecked = new Set(manuallyChecked).add(leftoverKey(groupId, componentId));
   }
 
   function handleBackdropClick(e: MouseEvent) {
@@ -55,7 +56,9 @@
               {#if isChecked}
                 <span class="checkmark">✓</span>
               {/if}
-              <div class="group-label">{group.label}</div>
+              <div class="group-label">{group.label}
+                {#if group.calc.blendMethod === 'post'}<span class="method-tag">Post-roast</span><small>Blended, ready to bag</small>{/if}
+              </div>
             </div>
             <div class="leftover-input-wrapper">
               <input
@@ -73,6 +76,32 @@
               <span class="unit">{unitLabel(units)}</span>
             </div>
           </div>
+          {#each group.calc.components as component, i (component.id)}
+            {@const key = leftoverKey(group.id, component.id)}
+            <div class="component-item" class:manual-entry={manuallyChecked.has(key)}>
+              <div class="group-label-wrapper">
+                <span class="branch" aria-hidden="true">{i === group.calc.components.length - 1 ? '└─' : '├─'}</span>
+                {#if manuallyChecked.has(key)}<span class="checkmark small">✓</span>{/if}
+                <div class="component-label">{component.name}</div>
+              </div>
+              <div class="leftover-input-wrapper">
+                <input
+                  type="number"
+                  step="0.01"
+                  class="leftover-input component-input"
+                  aria-label="{group.label}: {component.name} leftover ({unitLabel(units)})"
+                  value={toUnits(leftovers[key] ?? component.predictedLeftover ?? 0, units).toFixed(2)}
+                  onfocus={() => handleFocus(group.id, component.id)}
+                  onchange={(e) => {
+                    const lbs = parseWeight(e.currentTarget.value, units);
+                    handleLeftoverUpdate(group.id, isFinite(lbs) ? lbs : 0, component.id);
+                  }}
+                  onwheel={(e) => e.currentTarget.blur()}
+                />
+                <span class="unit">{unitLabel(units)}</span>
+              </div>
+            </div>
+          {/each}
         {/each}
       </div>
     </div>
@@ -100,12 +129,12 @@
   .modal {
     background: var(--bg-raised);
     border: 1px solid var(--border);
-    border-radius: 8px;
+    border-radius: 0;
     width: 480px;
     max-height: 88vh;
     display: flex;
     flex-direction: column;
-    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7);
+    box-shadow: none;
   }
 
   .modal-header {
@@ -161,13 +190,64 @@
     padding: 10px 12px;
     background: var(--bg);
     border: 1px solid var(--border);
-    border-radius: 6px;
+    border-radius: 0;
     transition: all 0.15s;
   }
 
   .leftover-item.manual-entry {
     background: #e8f4e8;
     border-color: #7ba37b;
+  }
+
+  .component-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 2px 12px 2px 16px;
+    margin-top: -6px;
+  }
+
+  .component-item.manual-entry .component-label {
+    color: #4f7a4f;
+  }
+
+  .branch {
+    color: var(--text-muted);
+    font-size: 12px;
+  }
+
+  .component-label {
+    font-size: 11px;
+    color: var(--text);
+  }
+
+  .method-tag {
+    margin-left: 8px;
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+
+  .group-label small {
+    display: block;
+    font-weight: 400;
+    font-size: 10px;
+    color: var(--text-muted);
+  }
+
+  .checkmark.small {
+    width: 14px;
+    height: 14px;
+    font-size: 9px;
+  }
+
+  .leftover-input.component-input {
+    width: 60px;
+    padding: 2px 6px;
+    font-size: 11px;
+    border-style: dashed;
+    background: var(--bg-raised);
   }
 
   .group-label-wrapper {
@@ -207,7 +287,7 @@
     padding: 4px 8px;
     background: var(--bg-sunken);
     border: 1px solid var(--border);
-    border-radius: 4px;
+    border-radius: 0;
     color: var(--accent);
     font-family: var(--font-family);
     font-size: 13px;
@@ -241,7 +321,7 @@
     padding: 7px 14px;
     background: none;
     border: 1px solid var(--border);
-    border-radius: 4px;
+    border-radius: 0;
     color: var(--text-muted);
     font-size: 12px;
     cursor: pointer;
@@ -256,7 +336,7 @@
     padding: 7px 14px;
     background: var(--accent);
     border: 1px solid #a08239;
-    border-radius: 4px;
+    border-radius: 0;
     color: var(--bg);
     font-size: 12px;
     font-weight: 700;

@@ -296,11 +296,11 @@
   .modal {
     background: var(--bg-raised);
     border: 1px solid var(--border);
-    border-radius: 8px;
+    border-radius: 0;
     width: 500px;
     display: flex;
     flex-direction: column;
-    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7);
+    box-shadow: none;
   }
 
   .modal-header {
@@ -357,7 +357,7 @@
     padding: 4px 10px;
     background: none;
     border: 1px solid var(--border);
-    border-radius: 3px;
+    border-radius: 0;
     color: var(--text-muted);
     font-size: 10px;
     cursor: pointer;
@@ -390,7 +390,7 @@
   .batch-info {
     background: var(--bg);
     border: 1px solid var(--border);
-    border-radius: 4px;
+    border-radius: 0;
     padding: 12px;
   }
 
@@ -408,7 +408,7 @@
     padding: 8px 12px;
     background: var(--bg);
     border: 1px solid var(--border);
-    border-radius: 4px;
+    border-radius: 0;
     font-size: 12px;
   }
 
@@ -439,7 +439,7 @@
     width: 80px;
     padding: 4px 8px;
     border: 1px solid var(--border);
-    border-radius: 3px;
+    border-radius: 0;
     background: #fff;
     font-size: 12px;
     font-weight: 600;
@@ -460,7 +460,7 @@
     background: var(--danger);
     color: var(--bg);
     border: none;
-    border-radius: 3px;
+    border-radius: 0;
     font-size: 18px;
     line-height: 1;
     cursor: pointer;
@@ -478,14 +478,14 @@
     padding: 12px;
     background: var(--border-subtle);
     border: 1px solid var(--border);
-    border-radius: 4px;
+    border-radius: 0;
   }
 
   .batch-name-input {
     flex: 1;
     padding: 6px 10px;
     border: 1px solid var(--border);
-    border-radius: 4px;
+    border-radius: 0;
     background: var(--bg);
     color: var(--text);
     font-size: 12px;
@@ -496,7 +496,7 @@
     width: 80px;
     padding: 6px 10px;
     border: 1px solid var(--border);
-    border-radius: 4px;
+    border-radius: 0;
     background: var(--bg);
     color: var(--text);
     font-size: 12px;
@@ -515,7 +515,7 @@
     background: var(--accent);
     color: var(--bg);
     border: none;
-    border-radius: 4px;
+    border-radius: 0;
     font-size: 12px;
     font-weight: 600;
     cursor: pointer;
@@ -545,7 +545,7 @@
     padding: 8px 16px;
     background: var(--accent);
     border: none;
-    border-radius: 4px;
+    border-radius: 0;
     color: var(--bg);
     font-size: 12px;
     font-weight: 600;
@@ -561,7 +561,7 @@
     padding: 8px 16px;
     background: none;
     border: 1px solid var(--border);
-    border-radius: 4px;
+    border-radius: 0;
     color: var(--text-muted);
     font-size: 12px;
     cursor: pointer;

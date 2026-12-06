@@ -34,6 +34,6 @@
 {#if !loading && !error && !options.length}<p class="help">No packaging is configured. Add it in Packaging inventory, or explicitly choose Untracked / bulk.</p>{/if}
 <style>
   label { display:flex; flex-direction:column; gap:.5rem; font-weight:600; }
-  select { width:100%; padding:.65rem; font:inherit; color:inherit; background:var(--bg-primary, transparent); border:1px solid var(--border-color, #888); border-radius:4px; }
+  select { width:100%; padding:.65rem; font:inherit; color:inherit; background:var(--bg-primary, transparent); border:1px solid var(--border-color, #888); border-radius:0; }
   .help { font-size:.85rem; line-height:1.5; opacity:.85; }
 </style>

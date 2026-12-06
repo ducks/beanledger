@@ -1,10 +1,22 @@
 export type BatchType = string;
 export type GroupType = 'blend' | 'single_origin';
 
+/** How a blend is built. Pre-roast: green coffees are scooped together and
+ *  roasted as one. Post-roast: each component roasts on its own and the
+ *  roasted coffee is blended afterwards. */
+export type BlendMethod = 'pre' | 'post';
+
+export const MAX_BLEND_COMPONENTS = 5;
+
+/** One coffee in a blend. For pre-roast blends `pct` is a share of the green
+ *  batch; for post-roast blends it is a share of the finished roasted blend.
+ *  `loss_pct` only applies to post-roast components; null falls back to the
+ *  group's roast loss. */
 export interface Component {
   id: string;
   name: string;
   pct: number;
+  loss_pct?: number | null;
 }
 
 export interface RoastGroup {
@@ -13,6 +25,7 @@ export interface RoastGroup {
   batch_type: BatchType;
   roast_loss_pct: number;
   type: GroupType;
+  blend_method?: BlendMethod;
   components: Component[];
   active: boolean;
   created_at: string;
@@ -45,6 +58,8 @@ export interface Order {
 
 export interface Leftover {
   group_id: string;
+  /** '' for the group itself; a component id for a post-roast component. */
+  component_id?: string;
   lbs: number;
   tenant_id: string;
 }

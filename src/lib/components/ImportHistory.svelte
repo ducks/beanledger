@@ -121,7 +121,7 @@
   .import-history {
     background: var(--bg-raised);
     border: 1px solid var(--border);
-    border-radius: 8px;
+    border-radius: 0;
     padding: 1.5rem;
     margin-bottom: 2rem;
   }
@@ -137,7 +137,7 @@
     color: var(--danger);
     padding: 0.75rem;
     border: 1px solid var(--danger-border);
-    border-radius: 4px;
+    border-radius: 0;
     font-size: 0.9rem;
     margin-bottom: 1rem;
   }
@@ -154,7 +154,7 @@
     align-items: center;
     background: var(--bg);
     border: 1px solid var(--border);
-    border-radius: 4px;
+    border-radius: 0;
     padding: 0.75rem 1rem;
   }
 
@@ -178,7 +178,7 @@
     background: var(--danger);
     color: var(--bg);
     border: 1px solid var(--danger);
-    border-radius: 4px;
+    border-radius: 0;
     cursor: pointer;
     font-size: 0.85rem;
     font-weight: 600;

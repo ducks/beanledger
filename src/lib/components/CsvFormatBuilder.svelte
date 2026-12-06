@@ -399,12 +399,12 @@
   .modal {
     background: var(--bg-raised);
     border: 1px solid var(--border);
-    border-radius: 8px;
+    border-radius: 0;
     width: 640px;
     max-height: 90vh;
     display: flex;
     flex-direction: column;
-    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.8);
+    box-shadow: none;
   }
 
   .modal-header {
@@ -456,7 +456,7 @@
     width: 100%;
     padding: 8px 12px;
     border: 1px solid var(--border);
-    border-radius: 4px;
+    border-radius: 0;
     background: var(--bg);
     color: var(--text);
     font-family: var(--font-family);
@@ -477,7 +477,7 @@
   .mode-toggle {
     display: flex;
     border: 1px solid var(--border);
-    border-radius: 4px;
+    border-radius: 0;
     overflow: hidden;
   }
 
@@ -518,7 +518,7 @@
     padding: 2px 8px;
     background: var(--bg-sunken);
     border: 1px solid var(--border);
-    border-radius: 3px;
+    border-radius: 0;
     font-size: 11px;
     color: var(--accent);
     cursor: pointer;
@@ -548,7 +548,7 @@
 
   .drop-zone {
     border: 2px dashed var(--border);
-    border-radius: 6px;
+    border-radius: 0;
     padding: 1.5rem 1rem;
     background: var(--bg);
     cursor: pointer;
@@ -582,7 +582,7 @@
     padding: 12px;
     background: var(--bg);
     border: 1px solid var(--border-subtle);
-    border-radius: 4px;
+    border-radius: 0;
   }
 
   .preview-label {
@@ -605,7 +605,7 @@
     justify-content: space-between;
     padding: 4px 8px;
     background: var(--bg-raised);
-    border-radius: 3px;
+    border-radius: 0;
     font-size: 12px;
   }
 
@@ -635,7 +635,7 @@
     background: var(--danger-bg);
     color: var(--danger);
     border: 1px solid var(--danger-border);
-    border-radius: 4px;
+    border-radius: 0;
     font-size: 12px;
   }
 
@@ -651,7 +651,7 @@
     padding: 8px 16px;
     background: var(--accent);
     border: none;
-    border-radius: 4px;
+    border-radius: 0;
     color: var(--bg);
     font-size: 12px;
     font-weight: 600;
@@ -672,7 +672,7 @@
     padding: 8px 16px;
     background: none;
     border: 1px solid var(--border);
-    border-radius: 4px;
+    border-radius: 0;
     color: var(--text-muted);
     font-size: 12px;
     cursor: pointer;

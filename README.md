@@ -485,10 +485,10 @@ warnings, preserved imports, and short/long print PDF artifacts.
 
 ### Product selection and external picking
 
-Product selectors in manual orders, bundle slots, aliases and CSV mapping offer
-a search field, roast group filter and grouped product menu. Search matches
-product names, roast groups, sizes and packaging labels. Native menus avoid
-clipping the choices inside the manual-order dialog.
+Product selectors in manual orders, bundle slots, aliases and CSV mapping use
+one searchable dropdown. Search matches word prefixes in product names, roast
+groups and packaging labels, plus package sizes (for example, “Danche 10oz”).
+Use arrow keys and Enter to select, or Escape to close without changing the choice.
 
 In Catalog product creation/editing or CSV product creation, select **Exclude
 from printed product pick lists (keep roast totals)** for products picked
@@ -501,3 +501,28 @@ external bundles are omitted. The current product setting controls printing.
 Migration `021_bundle_schedules_and_pick_lists.sql` adds optional bundle schedule
 fields and the product inclusion flag. Existing products remain included and
 existing bundle dates and imported selections are preserved.
+
+## Pre-roast and post-roast blends
+
+Roast groups can define up to five blend components whose percentages total
+100%. Pre-roast blends retain their existing calculations; optional green
+components add a per-batch and daily scoop sheet to the Batch Pick List.
+
+Post-roast blends roast each component separately and combine them by roasted
+weight. Blended leftover is deducted first, followed by each component's own
+leftover. Each component can override roast loss and rounds up to whole batches
+using the blend's batch size. Extra output becomes component leftover. Component
+names are independent of single-origin roast groups, even when names match.
+
+The planner, Batch Pick List and finish-day dialog show component rows. Review
+the leftover fields when finishing: existing entered amounts take precedence over
+predictions, so confirm the actual amount remaining. Component IDs preserve
+leftover associations across edits. Migration `022_blend_methods.sql` adds the
+blend method and component-specific leftover keys; existing groups default to
+pre-roast and existing leftover rows remain group-level.
+
+The visual refresh uses shared branding and authentication layouts, square
+controls, and a joined workspace toolbar. Reports no longer includes the
+“Units by coffee weight” section; package-size information remains on pick lists.
+Information buttons have spacing above and below, and help popup descriptions
+are separated from their close controls.

@@ -777,7 +777,7 @@
   .csv-import {
     background: var(--bg-raised);
     border: 1px solid var(--border);
-    border-radius: 8px;
+    border-radius: 0;
     padding: 1.5rem;
     margin-bottom: 2rem;
   }
@@ -807,7 +807,7 @@
     padding: 6px 12px;
     background: var(--bg);
     border: 1px solid var(--border);
-    border-radius: 4px;
+    border-radius: 0;
     color: var(--text);
     font-family: var(--font-family);
     font-size: 13px;
@@ -818,7 +818,7 @@
     border: 1px solid #d4c49c;
     color: #8b6914;
     padding: 0.75rem 1rem;
-    border-radius: 4px;
+    border-radius: 0;
     margin-bottom: 1rem;
     font-size: 0.9rem;
   }
@@ -831,7 +831,7 @@
 
   .drop-zone {
     border: 2px dashed var(--border);
-    border-radius: 8px;
+    border-radius: 0;
     padding: 2rem 1rem;
     background: var(--bg);
     cursor: pointer;
@@ -885,7 +885,7 @@
     width: 100%;
     padding: 0.75rem;
     border: 1px solid var(--border);
-    border-radius: 4px;
+    border-radius: 0;
     background: var(--bg);
     color: var(--text);
     font-family: monospace;
@@ -897,7 +897,7 @@
     background: var(--text);
     color: var(--bg);
     border: 1px solid var(--text);
-    border-radius: 4px;
+    border-radius: 0;
     cursor: pointer;
     font-size: 1rem;
     font-family: var(--font-family);
@@ -919,7 +919,7 @@
     color: var(--danger);
     padding: 0.75rem;
     border: 1px solid var(--danger-border);
-    border-radius: 4px;
+    border-radius: 0;
     font-size: 0.9rem;
   }
 
@@ -939,7 +939,7 @@
   .stat {
     background: var(--bg-sunken);
     padding: 0.5rem 1rem;
-    border-radius: 4px;
+    border-radius: 0;
     display: flex;
     gap: 0.5rem;
     border: 1px solid var(--border);
@@ -1005,7 +1005,7 @@
   .badge {
     display: inline-block;
     padding: 0.25rem 0.5rem;
-    border-radius: 3px;
+    border-radius: 0;
     font-size: 0.75rem;
     font-weight: 600;
     text-transform: uppercase;
@@ -1041,7 +1041,7 @@
   .unmatched-section {
     background: var(--bg-accent);
     border: 1px solid #d4c49c;
-    border-radius: 4px;
+    border-radius: 0;
     padding: 1rem;
     margin-bottom: 1rem;
   }
@@ -1062,7 +1062,7 @@
   .unmatched-product {
     background: var(--bg);
     border: 1px solid var(--border);
-    border-radius: 4px;
+    border-radius: 0;
     padding: 0.75rem;
     margin-bottom: 0.75rem;
   }
@@ -1081,7 +1081,7 @@
   .qty-badge {
     background: var(--border-subtle);
     padding: 0.25rem 0.5rem;
-    border-radius: 3px;
+    border-radius: 0;
     font-size: 0.75rem;
     font-weight: 600;
     color: var(--text);
@@ -1095,7 +1095,7 @@
   .mode-tabs {
     display: flex;
     border: 1px solid var(--border);
-    border-radius: 4px;
+    border-radius: 0;
     overflow: hidden;
     margin-bottom: 0.75rem;
   }
@@ -1135,7 +1135,7 @@
   .btn-cancel {
     padding: 0.5rem 1rem;
     border: none;
-    border-radius: 4px;
+    border-radius: 0;
     cursor: pointer;
     font-size: 0.85rem;
     font-weight: 600;
@@ -1211,7 +1211,7 @@
   .group-select {
     padding: 0.5rem;
     border: 1px solid var(--border);
-    border-radius: 4px;
+    border-radius: 0;
     background: var(--bg-raised);
     color: var(--text);
     font-size: 0.9rem;
@@ -1226,7 +1226,7 @@
   .new-group-form {
     background: var(--bg);
     border: 1px solid var(--border);
-    border-radius: 4px;
+    border-radius: 0;
     padding: 0.75rem;
     margin-bottom: 0.75rem;
   }
@@ -1243,7 +1243,7 @@
   .number-input {
     padding: 0.5rem;
     border: 1px solid var(--border);
-    border-radius: 4px;
+    border-radius: 0;
     background: var(--bg-raised);
     color: var(--text);
     font-size: 0.9rem;
