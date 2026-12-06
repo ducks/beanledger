@@ -1227,7 +1227,7 @@
   .aliases-description {
     font-size: 11px;
     color: var(--text-muted);
-    margin: -8px 0 16px 0;
+    margin: 0 0 16px 0;
     line-height: 1.5;
   }
 
