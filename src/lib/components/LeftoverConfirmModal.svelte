@@ -129,12 +129,12 @@
   .modal {
     background: var(--bg-raised);
     border: 1px solid var(--border);
-    border-radius: 8px;
+    border-radius: 0;
     width: 480px;
     max-height: 88vh;
     display: flex;
     flex-direction: column;
-    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7);
+    box-shadow: none;
   }
 
   .modal-header {
@@ -190,7 +190,7 @@
     padding: 10px 12px;
     background: var(--bg);
     border: 1px solid var(--border);
-    border-radius: 6px;
+    border-radius: 0;
     transition: all 0.15s;
   }
 
@@ -287,7 +287,7 @@
     padding: 4px 8px;
     background: var(--bg-sunken);
     border: 1px solid var(--border);
-    border-radius: 4px;
+    border-radius: 0;
     color: var(--accent);
     font-family: var(--font-family);
     font-size: 13px;
@@ -321,7 +321,7 @@
     padding: 7px 14px;
     background: none;
     border: 1px solid var(--border);
-    border-radius: 4px;
+    border-radius: 0;
     color: var(--text-muted);
     font-size: 12px;
     cursor: pointer;
@@ -336,7 +336,7 @@
     padding: 7px 14px;
     background: var(--accent);
     border: 1px solid #a08239;
-    border-radius: 4px;
+    border-radius: 0;
     color: var(--bg);
     font-size: 12px;
     font-weight: 700;

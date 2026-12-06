@@ -821,7 +821,7 @@
         </div>
         <InfoPopover label="CSV formats help"><p class="aliases-description">
           Define how to parse CSV exports from different sources. Each format
-          maps the CSV's product name and quantity columns into beanledger.
+          maps the CSV's product name and quantity columns into Bean Ledger.
         </p></InfoPopover>
         <div class="table-container">
           <table>
@@ -1105,13 +1105,13 @@
   .modal {
     background: var(--bg-raised);
     border: 1px solid var(--border);
-    border-radius: 8px;
+    border-radius: 0;
     width: 900px;
     max-width: calc(100vw - 32px);
     max-height: 88vh;
     display: flex;
     flex-direction: column;
-    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7);
+    box-shadow: none;
   }
 
   .modal-header {
@@ -1197,7 +1197,7 @@
     padding: 6px 12px;
     background: var(--bg);
     border: 1px solid var(--border);
-    border-radius: 4px;
+    border-radius: 0;
     color: var(--text);
     font-family: var(--font-family);
     font-size: 12px;
@@ -1213,7 +1213,7 @@
     color: var(--bg);
     text-decoration: none;
     border: none;
-    border-radius: 4px;
+    border-radius: 0;
     font-size: 11px;
     font-weight: 600;
     cursor: pointer;
@@ -1238,7 +1238,7 @@
     padding: 8px 12px;
     background: var(--danger-bg);
     border: 1px solid var(--danger-border);
-    border-radius: 4px;
+    border-radius: 0;
     margin-bottom: 12px;
     font-size: 12px;
     color: var(--danger);
@@ -1294,7 +1294,7 @@
     padding: 4px 10px;
     background: var(--accent);
     border: none;
-    border-radius: 3px;
+    border-radius: 0;
     color: var(--bg);
     font-size: 10px;
     cursor: pointer;
@@ -1314,7 +1314,7 @@
     padding: 4px 10px;
     background: none;
     border: 1px solid var(--accent);
-    border-radius: 3px;
+    border-radius: 0;
     color: var(--accent);
     font-size: 10px;
     cursor: pointer;
@@ -1330,7 +1330,7 @@
     padding: 4px 10px;
     background: none;
     border: 1px solid var(--danger);
-    border-radius: 3px;
+    border-radius: 0;
     color: var(--danger);
     font-size: 10px;
     cursor: pointer;
@@ -1356,12 +1356,12 @@
   .form-modal {
     background: var(--bg-raised);
     border: 1px solid var(--border);
-    border-radius: 8px;
+    border-radius: 0;
     width: 500px;
     max-height: 90vh;
     display: flex;
     flex-direction: column;
-    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.8);
+    box-shadow: none;
   }
 
   .form-header {
@@ -1403,7 +1403,7 @@
     width: 100%;
     padding: 8px 12px;
     border: 1px solid var(--border);
-    border-radius: 4px;
+    border-radius: 0;
     background: var(--bg);
     color: var(--text);
     font-family: var(--font-family);
@@ -1428,12 +1428,12 @@
   .components-head span:first-child { text-transform: uppercase; letter-spacing: 0.05em; }
   .component-row { display: grid; grid-template-columns: 20px minmax(0, 1fr) 80px 96px 36px; gap: 8px; align-items: center; }
   .component-labels { font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); border-bottom: 2px solid var(--text); padding-bottom: 4px; }
-  .component-row input { width: 100%; min-width: 0; box-sizing: border-box; padding: 7px 8px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); color: var(--text); font-family: var(--font-family); font-size: 13px; }
+  .component-row input { width: 100%; min-width: 0; box-sizing: border-box; padding: 7px 8px; border: 1px solid var(--border); border-radius: 0; background: var(--bg); color: var(--text); font-family: var(--font-family); font-size: 13px; }
   .component-row input[type='number'] { text-align: right; }
   .component-number { color: var(--text-muted); font-size: 12px; }
   .scoop { text-align: right; font-weight: 700; font-size: 13px; }
-  .remove-component { height: 32px; border: 1px solid var(--border); border-radius: 4px; background: none; color: var(--text-muted); cursor: pointer; font-size: 16px; }
-  .add-component { align-self: flex-start; padding: 7px 12px; border: 1px dashed var(--text-muted); border-radius: 4px; background: none; color: var(--text); font-family: var(--font-family); font-size: 12px; cursor: pointer; }
+  .remove-component { height: 32px; border: 1px solid var(--border); border-radius: 0; background: none; color: var(--text-muted); cursor: pointer; font-size: 16px; }
+  .add-component { align-self: flex-start; padding: 7px 12px; border: 1px dashed var(--text-muted); border-radius: 0; background: none; color: var(--text); font-family: var(--font-family); font-size: 12px; cursor: pointer; }
   .component-total { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; padding-top: 6px; border-top: 1px solid var(--border); }
   .component-total span { color: var(--text-muted); }
   .component-total.off b { color: var(--danger); }
@@ -1457,7 +1457,7 @@
     padding: 8px 16px;
     background: var(--accent);
     border: none;
-    border-radius: 4px;
+    border-radius: 0;
     color: var(--bg);
     font-size: 12px;
     font-weight: 600;
@@ -1473,7 +1473,7 @@
     padding: 8px 16px;
     background: none;
     border: 1px solid var(--border);
-    border-radius: 4px;
+    border-radius: 0;
     color: var(--text-muted);
     font-size: 12px;
     cursor: pointer;

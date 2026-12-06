@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AuthShell from '$lib/components/AuthShell.svelte';
   import { page } from '$app/stores';
 
   let password = $state('');
@@ -32,34 +33,23 @@
   }
 </script>
 
-<div class="auth-container">
-  <div class="auth-card">
-    <h1>Choose a new password</h1>
-    {#if done}
-      <p>Your password is updated and every other session has been signed out.</p>
-      <p><a href="/login">Log in</a></p>
-    {:else}
-      <form onsubmit={submit}>
-        {#if error}<div class="error">{error}</div>{/if}
-        <div class="form-group">
-          <label for="password">New password</label>
-          <input id="password" type="password" bind:value={password} minlength="8" required disabled={loading} />
-        </div>
-        <div class="form-group">
-          <label for="confirm">Confirm password</label>
-          <input id="confirm" type="password" bind:value={confirm} minlength="8" required disabled={loading} />
-        </div>
-        <button type="submit" disabled={loading}>{loading ? 'Saving…' : 'Set password'}</button>
-      </form>
-    {/if}
-  </div>
-</div>
-
-<style>
-  .auth-container { display: flex; justify-content: center; align-items: center; min-height: 100vh; background: var(--border-subtle); }
-  .auth-card { background: var(--bg-raised); border: 1px solid var(--border); border-radius: 8px; padding: 2rem; width: 100%; max-width: 420px; }
-  .form-group { margin-bottom: 1rem; display: flex; flex-direction: column; gap: 0.25rem; }
-  input { padding: 0.5rem; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); color: var(--text); }
-  button { padding: 0.6rem 1rem; background: var(--accent); color: var(--text-inverse); border: none; border-radius: 4px; cursor: pointer; }
-  .error { color: var(--danger); margin-bottom: 1rem; }
-</style>
+<AuthShell title={done ? 'Password updated' : 'Choose a new password'}>
+  {#if done}
+    <p>Your password is updated and every other session has been signed out.</p>
+  {:else}
+    <form onsubmit={submit}>
+      {#if error}<div class="error" role="alert">{error}</div>{/if}
+      <div class="form-group">
+        <label for="password">New password</label>
+        <input id="password" type="password" autocomplete="new-password" bind:value={password} minlength="8" required disabled={loading} />
+        <span class="hint">At least 8 characters</span>
+      </div>
+      <div class="form-group">
+        <label for="confirm">Confirm password</label>
+        <input id="confirm" type="password" autocomplete="new-password" bind:value={confirm} minlength="8" required disabled={loading} />
+      </div>
+      <button type="submit" disabled={loading}>{loading ? 'Saving…' : 'Set password'}</button>
+    </form>
+  {/if}
+  {#snippet footer()}<a href="/login">{done ? 'Log in' : 'Back to log in'}</a>{/snippet}
+</AuthShell>

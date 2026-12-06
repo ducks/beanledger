@@ -118,8 +118,6 @@ test('roaster journey: catalog → custom CSV → roast → inventory → archiv
     const bagRow = page.getByRole('row').filter({hasText:'Workflow shared bag'});
     await expect(bagRow).toHaveCount(1);
     await expect(bagRow.getByRole('cell')).toHaveText(['Workflow shared bag', '10.9 oz', '100', '7', '93']);
-    await expect(page.locator('.size-label')).toHaveText(['10.9 oz (309.01 g)', '10.9 oz (308.443 g)']);
-    await expect(page.locator('.size-qty')).toHaveText(['3', '4']);
     await screenshot('04-completed-report');
     await closeModal();
     const committed = await (await page.request.get(`/api/packaging?date=${date}`)).json();

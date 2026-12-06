@@ -261,12 +261,14 @@
 
 </script>
 
+<svelte:head><title>Roast plan · {formatProductionDate(productionDate)} · Bean Ledger</title></svelte:head>
+
 <div class="planner">
   <header class="header">
-    <a href="/" class="title">
-      <h1><img class="wordmark light-wordmark" src="/images/ledger/wordmark-primary.svg" alt="BeanLedger" /><img class="wordmark dark-wordmark" src="/images/ledger/wordmark-on-dark.svg" alt="BeanLedger" /></h1>
-      <p>Coffee roaster production planner</p>
-    </a>
+    <div class="title">
+      <p class="kicker">Roast plan</p>
+      <h1>{formatProductionDate(productionDate)}</h1>
+    </div>
     <div class="header-actions">
       <div class="workspace-actions" role="group" aria-label="Workspace tools">
       <button class="action-button" class:open={showPickList} aria-haspopup="dialog"
@@ -288,29 +290,22 @@
         Packaging
       </button>
       </div>
-      <div class="day-actions">
-      {#if dayStatus === 'scheduled'}
-        <button class="active-button" onclick={markAsActive}>
-          🟢 Mark as Active
-        </button>
-      {/if}
-      {#if dayStatus === 'active' || dayStatus === 'scheduled'}
-        <button class="finish-button" onclick={finishRoastDay}>
-          ✓ Finish Roast Day
-        </button>
-      {/if}
-      <div class="date-display">
-        <span class="date-text">{formatProductionDate(productionDate)}</span>
-        {#if dayStatus}
-          <span class="status-badge status-{dayStatus}">
-            {#if dayStatus === 'active'}🟢{:else if dayStatus === 'scheduled'}📅{:else}✅{/if}
-            {dayStatus.charAt(0).toUpperCase() + dayStatus.slice(1)}
-          </span>
-        {/if}
-      </div>
-      </div>
     </div>
   </header>
+  <div class="day-bar">
+    <a href="/" class="back-link">← All roast days</a>
+    <div class="day-actions">
+      {#if dayStatus}
+        <span class="status-badge status-{dayStatus}">{dayStatus.toUpperCase()}</span>
+      {/if}
+      {#if dayStatus === 'scheduled'}
+        <button class="active-button" onclick={markAsActive}>Mark as Active</button>
+      {/if}
+      {#if dayStatus === 'active' || dayStatus === 'scheduled'}
+        <button class="finish-button" onclick={finishRoastDay}>Finish Roast Day</button>
+      {/if}
+    </div>
+  </div>
 
   <CsvImport productionDate={productionDate} onImportComplete={loadData} />
   <ImportHistory bind:this={importHistory} productionDate={productionDate} onDelete={loadData} />
@@ -493,32 +488,40 @@
   .header {
     display: flex;
     justify-content: space-between;
-    align-items: center;
-    margin-bottom: 30px;
+    align-items: flex-end;
+    gap: 24px;
+    flex-wrap: wrap;
+    padding-bottom: 16px;
+    border-bottom: 2px solid var(--text);
   }
 
-  .title {
-    text-decoration: none;
-    cursor: pointer;
-  }
-
-  .title:hover h1 {
-    opacity: 0.8;
+  .kicker {
+    margin: 0 0 6px;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: var(--text-muted);
   }
 
   .title h1 {
-    font-size: 32px;
+    font-size: 24px;
     font-weight: 700;
-    color: var(--accent);
-    margin: 0 0 4px 0;
-    transition: opacity 0.2s;
+    color: var(--text);
+    margin: 0;
   }
 
-  .title p {
-    margin: 0;
-    color: var(--text-muted);
-    font-size: 14px;
+  .day-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 14px 0;
+    margin-bottom: 16px;
   }
+
+  .back-link { font-size: 12px; color: var(--accent); }
+  .day-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 
   .header-actions {
     display: flex;
@@ -530,28 +533,16 @@
 
 
 
-  .date-display {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 4px;
-  }
-
-  .date-text {
-    font-size: 14px;
-    font-weight: 600;
-    color: var(--text);
-  }
-
   .active-button,
   .finish-button {
-    padding: 5px 14px;
-    background: var(--muted-green);
-    border: 1px solid var(--muted-green);
-    border-radius: 5px;
-    color: var(--bg);
-    font-size: 11px;
-    font-weight: 600;
+    min-height: 40px;
+    padding: 9px 14px;
+    background: var(--accent);
+    border: 1px solid var(--accent);
+    border-radius: 0;
+    color: #FFFFFF;
+    font-size: 13px;
+    font-weight: 700;
     cursor: pointer;
     font-family: var(--font-family);
     white-space: nowrap;
@@ -559,17 +550,17 @@
 
   .active-button:hover,
   .finish-button:hover {
-    background: var(--muted-green-hover);
-    border-color: var(--muted-green-hover);
+    background: var(--accent-hover);
+    border-color: var(--accent-hover);
   }
 
   .status-badge {
     display: inline-block;
-    padding: 4px 8px;
-    border-radius: 4px;
+    padding: 3px 8px;
+    border-radius: 0;
     font-size: 10px;
-    font-weight: 600;
-    margin-top: 4px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
   }
 
   .status-active {
@@ -599,7 +590,7 @@
     background: var(--accent);
     color: var(--bg);
     border: none;
-    border-radius: 6px;
+    border-radius: 0;
     font-size: 13px;
     font-family: var(--font-family);
     cursor: pointer;
@@ -648,7 +639,7 @@
   .manual-add-form input[type="text"] {
     padding: 10px 12px;
     border: 1px solid var(--border);
-    border-radius: 4px;
+    border-radius: 0;
     font-size: 14px;
     font-family: var(--font-family);
     background: var(--bg);
@@ -674,7 +665,7 @@
     background: var(--accent);
     color: var(--bg);
     border: none;
-    border-radius: 4px;
+    border-radius: 0;
     font-size: 14px;
     font-family: var(--font-family);
     cursor: pointer;
@@ -696,7 +687,7 @@
     width: 100%;
     padding: 10px 14px;
     border: 1px solid var(--border);
-    border-radius: 4px;
+    border-radius: 0;
     background: var(--bg-raised);
     color: var(--text);
     font-family: var(--font-family);
@@ -708,7 +699,7 @@
     width: 100%;
     padding: 10px 14px;
     border: 1px solid var(--border);
-    border-radius: 4px;
+    border-radius: 0;
     background: var(--bg-raised);
     color: var(--text);
     font-family: var(--font-family);
@@ -736,11 +727,11 @@
   .modal {
     background: var(--bg-raised);
     border: 1px solid var(--border);
-    border-radius: 8px;
+    border-radius: 0;
     max-height: 88vh;
     display: flex;
     flex-direction: column;
-    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7);
+    box-shadow: none;
   }
 
   .manual-add-modal {
@@ -785,13 +776,7 @@
   }
 
   /* Products section */
-  .header { flex-wrap: wrap; gap: 1.5rem; padding: 1rem 0 1.5rem; border-bottom: 1px solid var(--border); }
   .header-actions { flex-wrap: wrap; align-items: center; }
-  .wordmark { width: 270px; max-width: 100%; height: auto; display: block; }
-  .dark-wordmark { display: none; }
-  :global([data-theme="dark"]) .light-wordmark { display: none; }
-  :global([data-theme="dark"]) .dark-wordmark { display: block; }
-  .title p { font-size: 11px; margin-top: 10px; }
   .planner :global(.drop-zone), .planner :global(.import-item) { border-radius: 0; }
   .planner :global(.format-warning) { color: var(--text-muted); border-color: var(--border); border-radius: 0; }
   .planner :global(.import-item) { background: transparent; border: 0; border-bottom: 1px solid var(--border); }
@@ -822,7 +807,7 @@
   .planner :global(.csv-import), .planner :global(.import-history) { border-radius: 0; border-top: 3px solid var(--text); }
   .planner :global(.csv-import h3), .planner :global(.import-history h3) { text-transform: uppercase; letter-spacing: 0.07em; font-size: 14px; }
   .planner :global(button), .planner :global(input), .planner :global(select), .planner :global(textarea) { border-radius: 0; }
-  @media (max-width: 600px) { .planner { padding: 16px; } .date-display { align-items: flex-start; } }
+  @media (max-width: 600px) { .planner { padding: 16px; } }
 
   .mobile-label { display: none; }
   @media (max-width: 800px) {
@@ -847,15 +832,4 @@
     .ledger tfoot td:empty { display: none; }
   }
 
-  /* Align the text tabs just above the header rule, as in the brand reference. */
-  @media (min-width: 1000px) {
-    .header { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: end; gap: 24px; padding-bottom: 0; }
-    .header-actions { display: contents; }
-    .header :global(.workspace-actions) { justify-content: center; margin-bottom: -1px; }
-    .title { padding-bottom: 14px; }
-    .day-actions { display: flex; flex-direction: column-reverse; align-items: flex-end; gap: 8px; padding-bottom: 14px; }
-  }
-  @media (max-width: 999px) {
-    .day-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-  }
 </style>

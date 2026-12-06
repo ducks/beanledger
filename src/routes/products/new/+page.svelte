@@ -67,6 +67,8 @@
   }
 </script>
 
+<svelte:head><title>Add product · Bean Ledger</title></svelte:head>
+
 <div class="page">
   <div class="header">
     <h1>Add New Product</h1>
@@ -174,7 +176,7 @@
     background: #efe;
     color: #363;
     padding: 12px 16px;
-    border-radius: 4px;
+    border-radius: 0;
     margin-bottom: 20px;
     border: 1px solid #9d9;
   }
@@ -183,7 +185,7 @@
     background: #fee;
     color: #c33;
     padding: 12px 16px;
-    border-radius: 4px;
+    border-radius: 0;
     margin-bottom: 20px;
     border: 1px solid #faa;
   }
@@ -191,7 +193,7 @@
   form {
     background: var(--bg-raised);
     border: 1px solid var(--border);
-    border-radius: 8px;
+    border-radius: 0;
     padding: 24px;
   }
 
@@ -214,7 +216,7 @@
     width: 100%;
     padding: 10px 12px;
     border: 1px solid var(--border);
-    border-radius: 4px;
+    border-radius: 0;
     background: var(--bg);
     color: var(--text);
     font-family: var(--font-family);
@@ -246,7 +248,7 @@
     background: var(--accent);
     color: var(--bg);
     border: none;
-    border-radius: 4px;
+    border-radius: 0;
     font-size: 14px;
     font-weight: 600;
     cursor: pointer;
@@ -268,7 +270,7 @@
     background: var(--bg-sunken);
     color: var(--text);
     border: none;
-    border-radius: 4px;
+    border-radius: 0;
     font-size: 14px;
     font-weight: 600;
     text-align: center;

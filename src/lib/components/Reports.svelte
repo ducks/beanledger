@@ -1,6 +1,5 @@
 <script lang="ts">
   import { componentLeftovers } from '$lib/blends';
-  import { coffeeWeightReport } from '$lib/coffee-weight-report';
   import { onMount } from 'svelte';
   import type { Order, PackagingType, Product, RoastGroup, UntrackedPackagingRequirement } from '$lib/types';
   import { calcGroup, formatPackageSizeGrams, formatWeight } from '$lib/calc';
@@ -134,7 +133,6 @@
     roastNeeded.reduce((s, g) => s + g.calc.batchesUp * g.calc.batchWeight, 0)
   );
 
-  const packageSizes = $derived(coffeeWeightReport(rangeOrders, products, units));
 
 </script>
 
@@ -219,20 +217,6 @@
         </div>
       </div>
 
-      <!-- Units by Package Size -->
-      <div class="section">
-        <div class="section-title">Units by Coffee Weight</div>
-        <p>Grouped by coffee weight. Bag consumption is listed separately under Packaging Inventory.</p>
-        <div class="size-grid">
-          {#each packageSizes as size}
-            <div class="size-card">
-              <div class="size-label">{size.size}</div>
-              <div class="size-qty">{size.qty}</div>
-            </div>
-          {/each}
-        </div>
-      </div>
-
       <!-- Packaging Inventory -->
       {#if packaging.length > 0 || untrackedPackaging.length > 0}
         <div class="section">
@@ -300,12 +284,12 @@
   .modal {
     background: var(--bg-raised);
     border: 1px solid var(--border);
-    border-radius: 8px;
+    border-radius: 0;
     width: 800px;
     max-height: 88vh;
     display: flex;
     flex-direction: column;
-    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7);
+    box-shadow: none;
   }
 
   .modal-header {
@@ -351,7 +335,7 @@
   .stat-card {
     background: var(--bg);
     border: 1px solid var(--border);
-    border-radius: 6px;
+    border-radius: 0;
     padding: 14px;
     text-align: center;
   }
@@ -378,7 +362,7 @@
     margin-bottom: 10px;
     padding: 9px 11px;
     border: 1px solid var(--warning, #c69a45);
-    border-radius: 4px;
+    border-radius: 0;
     color: var(--warning, #d6ad5c);
     font-size: 10px;
   }
@@ -401,7 +385,7 @@
     overflow-x: auto;
     background: var(--bg);
     border: 1px solid var(--border);
-    border-radius: 4px;
+    border-radius: 0;
   }
 
   table {
@@ -434,33 +418,9 @@
     font-size: 14px;
   }
 
-  .size-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
-    gap: 10px;
-  }
 
-  .size-card {
-    background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: 4px;
-    padding: 12px;
-    text-align: center;
-  }
 
-  .size-label {
-    font-size: 10px;
-    color: var(--text-muted);
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-  }
 
-  .size-qty {
-    font-size: 18px;
-    color: var(--accent);
-    font-weight: 700;
-    margin-top: 4px;
-  }
 
   .date-range-filter {
     padding: 10px 20px;
@@ -487,7 +447,7 @@
   .date-input {
     padding: 4px 8px;
     border: 1px solid var(--border);
-    border-radius: 4px;
+    border-radius: 0;
     background: var(--bg-raised);
     color: var(--text);
     font-family: var(--font-family);
@@ -504,7 +464,7 @@
     color: var(--text-muted);
     background: none;
     border: 1px solid var(--border);
-    border-radius: 4px;
+    border-radius: 0;
     padding: 3px 8px;
     cursor: pointer;
     font-family: var(--font-family);

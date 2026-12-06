@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AuthShell from '$lib/components/AuthShell.svelte';
   import { onMount } from 'svelte';
   import { page } from '$app/stores';
 
@@ -18,20 +19,11 @@
   });
 </script>
 
-<div class="auth-container">
-  <div class="auth-card">
-    <h1>BeanLedger</h1>
-    {#if status === 'working'}
-      <p>Verifying…</p>
-    {:else}
-      <p class:error={status === 'error'}>{message}</p>
-      <p><a href="/">Continue to BeanLedger</a></p>
-    {/if}
-  </div>
-</div>
-
-<style>
-  .auth-container { display: flex; justify-content: center; align-items: center; min-height: 100vh; background: var(--border-subtle); }
-  .auth-card { background: var(--bg-raised); border: 1px solid var(--border); border-radius: 8px; padding: 2rem; width: 100%; max-width: 420px; }
-  .error { color: var(--danger); }
-</style>
+<AuthShell title={status === 'working' ? 'Verifying your email' : status === 'error' ? 'Verification failed' : 'Email verified'}>
+  {#if status === 'working'}
+    <p>Verifying…</p>
+  {:else}
+    <p class:error={status === 'error'}>{message}</p>
+  {/if}
+  {#snippet footer()}<a href="/">Continue to Bean Ledger</a>{/snippet}
+</AuthShell>

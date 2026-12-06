@@ -71,8 +71,8 @@ export async function sendVerificationMail(db: Queryable, user: { id: string; em
   const token = await issueEmailToken(db, user.id, 'verify');
   await sendMail({
     to: user.email,
-    subject: 'Verify your BeanLedger email',
-    text: `Confirm this address for your BeanLedger account:\n\n${base}/verify?token=${token}\n\nThe link is valid for ${VERIFY_TOKEN_HOURS} hours. If you did not sign up, ignore this message.`
+    subject: 'Verify your Bean Ledger email',
+    text: `Confirm this address for your Bean Ledger account:\n\n${base}/verify?token=${token}\n\nThe link is valid for ${VERIFY_TOKEN_HOURS} hours. If you did not sign up, ignore this message.`
   });
 }
 
@@ -82,7 +82,7 @@ export async function sendResetMail(db: Queryable, user: { id: string; email: st
   const token = await issueEmailToken(db, user.id, 'reset');
   await sendMail({
     to: user.email,
-    subject: 'Reset your BeanLedger password',
+    subject: 'Reset your Bean Ledger password',
     text: `Choose a new password here:\n\n${base}/reset-password?token=${token}\n\nThe link is valid for ${RESET_TOKEN_MINUTES} minutes. If you did not ask for this, your password is unchanged.`
   });
 }
@@ -108,7 +108,7 @@ export async function createInvite(
   );
   await sendMail({
     to: email,
-    subject: `You're invited to ${tenant.name} on BeanLedger`,
+    subject: `You're invited to ${tenant.name} on Bean Ledger`,
     text: `You have been invited to join ${tenant.name} as ${role}.\n\nAccept here:\n\n${base}/invite?token=${raw}\n\nThe invitation is valid for ${INVITE_DAYS} days.`
   });
   return result.rows[0];

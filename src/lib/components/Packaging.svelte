@@ -231,7 +231,7 @@
 <style>
   .packaging-hint {font-size:13px;line-height:1.5;color:var(--text-muted);margin:8px 0 16px;}
   .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.78); display: flex; align-items: center; justify-content: center; z-index: 1100; }
-  .modal { width: min(900px, 94vw); max-height: 88vh; display: flex; flex-direction: column; background: var(--bg-raised); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 20px 60px rgba(0,0,0,.7); }
+  .modal { width: min(900px, 94vw); max-height: 88vh; display: flex; flex-direction: column; background: var(--bg-raised); border: 1px solid var(--border); border-radius: 0; box-shadow: none; }
   .modal-header { padding: 14px 20px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); }
   .modal-title { color: var(--accent); font-size: 15px; font-weight: 700; }
   .modal-subtitle { margin-top: 3px; color: var(--text-muted); font-size: 10px; }
@@ -239,13 +239,13 @@
   .modal-body { padding: 20px; overflow-y: auto; }
   .add-form { display: grid; grid-template-columns: minmax(180px, 1fr) 130px 150px auto; gap: 10px; align-items: end; margin-bottom: 20px; }
   label span { display: block; margin-bottom: 5px; color: var(--text-muted); font-size: 9px; text-transform: uppercase; letter-spacing: .08em; }
-  input { width: 100%; box-sizing: border-box; padding: 8px 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 4px; color: var(--text); font-family: inherit; }
-  .primary-button, .count-editor button { padding: 8px 12px; border: 1px solid var(--accent); border-radius: 4px; background: var(--accent); color: var(--bg); font-family: inherit; font-weight: 600; cursor: pointer; white-space: nowrap; }
+  input { width: 100%; box-sizing: border-box; padding: 8px 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 0; color: var(--text); font-family: inherit; }
+  .primary-button, .count-editor button { padding: 8px 12px; border: 1px solid var(--accent); border-radius: 0; background: var(--accent); color: var(--bg); font-family: inherit; font-weight: 600; cursor: pointer; white-space: nowrap; }
   button:disabled { opacity: .45; cursor: not-allowed; }
-  .warning, .error { margin-bottom: 16px; padding: 10px 12px; border-radius: 4px; font-size: 11px; }
+  .warning, .error { margin-bottom: 16px; padding: 10px 12px; border-radius: 0; font-size: 11px; }
   .warning { border: 1px solid var(--warning, #c69a45); color: var(--warning, #d6ad5c); background: rgba(198,154,69,.08); }
   .error { border: 1px solid var(--danger, #c65f5f); color: var(--danger, #d87373); }
-  .table-container { border: 1px solid var(--border); border-radius: 5px; overflow-x: auto; }
+  .table-container { border: 1px solid var(--border); border-radius: 0; overflow-x: auto; }
   table { width: 100%; border-collapse: collapse; background: var(--bg); }
   th, td { padding: 10px 12px; text-align: right; border-bottom: 1px solid var(--border); font-size: 11px; }
   th:first-child, td:first-child { text-align: left; }
@@ -257,7 +257,7 @@
   .count-editor button { padding: 5px 8px; font-size: 9px; }
   .archive { border: 0; background: none; color: var(--text-muted); font-size: 17px; cursor: pointer; }
   .short { color: var(--danger, #d87373); font-weight: 700; }
-  .empty { padding: 30px; text-align: center; color: var(--text-muted); border: 1px dashed var(--border); border-radius: 5px; }
+  .empty { padding: 30px; text-align: center; color: var(--text-muted); border: 1px dashed var(--border); border-radius: 0; }
   .note { margin: 14px 0 0; color: var(--text-muted); font-size: 10px; }
   @media (max-width: 760px) { .add-form { grid-template-columns: 1fr 1fr; } }
 </style>
