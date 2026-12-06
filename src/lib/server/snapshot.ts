@@ -2,6 +2,7 @@ import type pg from 'pg';
 import { calcGroup } from '$lib/calc';
 import type { BatchOverride, Order, Product, RoastGroup } from '$lib/types';
 import { effectiveLeftovers } from './leftovers';
+import { componentLeftovers, leftoverKey } from '$lib/blends';
 import { newId } from './ids';
 
 /**
@@ -28,25 +29,34 @@ export async function writeCompletionSnapshot(
   const overrideMap: Record<string, number> = {};
   for (const row of overrides.rows) overrideMap[row.batch_type] = Number(row.weight_lbs);
   const leftoverIn: Record<string, number> = {};
-  for (const row of leftovers) leftoverIn[row.group_id] = row.lbs;
+  for (const row of leftovers) leftoverIn[leftoverKey(row.group_id, row.component_id)] = row.lbs;
 
   // A manual entry for the day, including an explicit zero, is what the
   // roaster confirmed on the finish dialog. Otherwise carry the predicted
   // leftover from the roast.
-  const manual = await client.query<{ group_id: string; lbs: number }>(
-    'SELECT group_id, lbs FROM leftovers WHERE tenant_id = $1',
+  const manual = await client.query<{ group_id: string; component_id: string; lbs: number }>(
+    'SELECT group_id, component_id, lbs FROM leftovers WHERE tenant_id = $1',
     [tenantId]
   );
-  const manualMap = new Map(manual.rows.map((row) => [row.group_id, Number(row.lbs)]));
+  const manualMap = new Map(manual.rows.map((row) => [leftoverKey(row.group_id, row.component_id), Number(row.lbs)]));
 
   const finalLeftovers: Record<string, number> = {};
   for (const group of groups.rows) {
-    const calc = calcGroup(group, orders.rows, products.rows, leftoverIn[group.id] ?? 0, overrideMap);
-    const entered = manualMap.get(group.id);
-    if (entered !== undefined) {
-      finalLeftovers[group.id] = entered;
-    } else if (calc.predictedLeftover > 0) {
-      finalLeftovers[group.id] = calc.predictedLeftover;
+    const calc = calcGroup(
+      group, orders.rows, products.rows, leftoverIn[group.id] ?? 0, overrideMap,
+      componentLeftovers(group.id, leftoverIn)
+    );
+    const rows = [
+      { key: group.id, predicted: calc.predictedLeftover },
+      ...calc.components.map((c) => ({ key: leftoverKey(group.id, c.id), predicted: c.predictedLeftover }))
+    ];
+    for (const { key, predicted } of rows) {
+      const entered = manualMap.get(key);
+      if (entered !== undefined) {
+        finalLeftovers[key] = entered;
+      } else if (predicted > 0) {
+        finalLeftovers[key] = predicted;
+      }
     }
   }
 

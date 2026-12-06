@@ -4,6 +4,7 @@
   import type { RoastGroup, Product, Order, BatchOverride } from '$lib/types';
   import { calcGroup, formatPackageSize, formatWeight, parseWeight, toUnits, unitLabel } from '$lib/calc';
   import { units } from '$lib/stores/units';
+  import { componentLeftovers, leftoverKey } from '$lib/blends';
   import CsvImport from './CsvImport.svelte';
   import ImportHistory from './ImportHistory.svelte';
   import PickList from './PickList.svelte';
@@ -65,7 +66,7 @@
 
     // Ensure leftoversData is an array before reducing
     if (Array.isArray(leftoversData)) {
-      leftovers = leftoversData.reduce((acc, l) => ({ ...acc, [l.group_id]: l.lbs }), {});
+      leftovers = leftoversData.reduce((acc, l) => ({ ...acc, [leftoverKey(l.group_id, l.component_id)]: l.lbs }), {});
     } else {
       leftovers = {};
     }
@@ -151,7 +152,7 @@
   const plan = $derived(
     groups.map((g) => ({
       ...g,
-      calc: calcGroup(g, orders, products, leftovers[g.id] ?? 0, batchOverrides)
+      calc: calcGroup(g, orders, products, leftovers[g.id] ?? 0, batchOverrides, componentLeftovers(g.id, leftovers))
     })).sort((a, b) => {
       switch (sortBy) {
         case 'type':
@@ -168,7 +169,9 @@
     })
   );
 
-  const roastNeeded = $derived(plan.filter((g) => g.calc.needed > 0));
+  // A post-roast blend covered entirely by component leftovers roasts nothing
+  // but still needs blending, so it stays on the pick list.
+  const roastNeeded = $derived(plan.filter((g) => g.calc.needed > 0 || (g.calc.blendMethod === 'post' && g.calc.neededRoasted > 0)));
 
   const ordersByGroup = $derived(
     groups.reduce((acc, group) => {
@@ -241,12 +244,12 @@
     selectedProductId = '';
   }
 
-  async function updateLeftover(groupId: string, value: number) {
-    leftovers[groupId] = value;
+  async function updateLeftover(groupId: string, value: number, componentId?: string) {
+    leftovers[leftoverKey(groupId, componentId)] = value;
     await fetch('/api/leftovers', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ group_id: groupId, lbs: value })
+      body: JSON.stringify({ group_id: groupId, component_id: componentId, lbs: value })
     });
   }
 
@@ -350,13 +353,28 @@
               onchange={(e) => { const lbs = parseWeight(e.currentTarget.value, $units); updateLeftover(group.id, isFinite(lbs) ? lbs : 0); }}
               onwheel={(e) => e.currentTarget.blur()} /></td>
             <td role="cell" class="needed"><span class="mobile-label" aria-hidden="true">Needed</span>{calc.needed > 0 ? formatWeight(calc.needed, $units) : '—'}
-              {#if calc.needed > 0 && calc.roastLossPct > 0}<small>green ({calc.roastLossPct}% loss)</small>{/if}
+              {#if calc.needed > 0 && calc.roastLossPct > 0 && calc.blendMethod !== 'post'}<small>green ({calc.roastLossPct}% loss)</small>{:else if calc.needed > 0 && calc.blendMethod === 'post'}<small>green, all components</small>{/if}
             </td>
-            <td role="cell" class="predicted"><span class="mobile-label" aria-hidden="true">Pred. leftover</span>{calc.needed > 0 ? formatWeight(calc.predictedLeftover, $units) : calc.totalLbs > 0 ? formatWeight((leftovers[group.id] ?? 0) - calc.totalLbs, $units) : '—'}
-              {#if calc.needed <= 0 && calc.totalLbs > 0}<small>From stock</small>{/if}
+            <td role="cell" class="predicted"><span class="mobile-label" aria-hidden="true">Pred. leftover</span>{calc.needed > 0 || calc.blendMethod === 'post' ? formatWeight(calc.predictedLeftover, $units) : calc.totalLbs > 0 ? formatWeight((leftovers[group.id] ?? 0) - calc.totalLbs, $units) : '—'}
+              {#if calc.needed <= 0 && calc.totalLbs > 0 && calc.blendMethod !== 'post'}<small>From stock</small>{/if}
+              {#if calc.blendMethod === 'post'}<small>Blended</small>{/if}
             </td>
             <td role="cell" class="batch-count"><span class="mobile-label" aria-hidden="true">Batches</span>{calc.batchesUp}</td>
           </tr>
+          {#each calc.components as component, i (component.id)}
+            <tr role="row" class="component-row" class:idle={calc.totalLbs === 0}>
+              <th role="rowheader" scope="row"><span class="branch" aria-hidden="true">{i === calc.components.length - 1 ? '└─' : '├─'}</span>{component.name} <small>{component.pct}%</small></th>
+              <td role="cell"><span class="mobile-label" aria-hidden="true">Share</span>{calc.totalLbs > 0 ? formatWeight(component.share, $units) : '—'}</td>
+              <td role="cell"><span class="mobile-label" aria-hidden="true">Leftover</span><input aria-label="{group.label}: {component.name} leftover ({unitLabel($units)})" type="number" step="0.01" class="leftover-input component-leftover"
+                value={toUnits(leftovers[leftoverKey(group.id, component.id)] ?? 0, $units).toFixed(2)}
+                onchange={(e) => { const lbs = parseWeight(e.currentTarget.value, $units); updateLeftover(group.id, isFinite(lbs) ? lbs : 0, component.id); }}
+                onwheel={(e) => e.currentTarget.blur()} /></td>
+              <td role="cell" class:needed={component.needed > 0}><span class="mobile-label" aria-hidden="true">Needed</span>{component.needed > 0 ? formatWeight(component.needed, $units) : '—'}
+                {#if component.needed > 0 && component.roastLossPct !== calc.roastLossPct}<small>green ({component.roastLossPct}% loss)</small>{/if}</td>
+              <td role="cell" class="predicted"><span class="mobile-label" aria-hidden="true">Pred. leftover</span>{calc.totalLbs > 0 ? formatWeight(component.predictedLeftover, $units) : '—'}</td>
+              <td role="cell" class="batch-count"><span class="mobile-label" aria-hidden="true">Batches</span>{component.batchesUp}</td>
+            </tr>
+          {/each}
         </tbody>
         <tbody role="rowgroup" id="details-{group.id}" hidden={!expandedGroups.has(group.id)}>
           {#each entries as { order, product } (order.id)}
@@ -792,6 +810,11 @@
   .predicted { color: var(--accent); }
   .batch-count { font-size: 20px; font-weight: 700; }
   .idle { color: var(--text-muted); }
+  .component-row th { font-weight: 400; font-size: 12px; }
+  .component-row td { font-size: 12px; }
+  .component-row .branch { color: var(--text-muted); margin-right: 6px; }
+  .component-row .batch-count { font-size: 15px; }
+  .leftover-input.component-leftover { width: 60px; padding: 4px 6px; font-size: 11px; border-style: dashed; background: var(--bg-raised); }
   .order-row { background: var(--bg); }
   .order-row th { font-weight: normal; padding-left: 30px; }
   .remove-order { background: transparent; color: var(--danger); border: 1px solid var(--danger); padding: 5px 8px; cursor: pointer; }

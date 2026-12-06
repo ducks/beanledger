@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Order, Product, RoastGroup } from '$lib/types';
-  import type { GroupCalc } from '$lib/calc';
+  import type { ComponentCalc, GroupCalc } from '$lib/calc';
   import { formatPackageSize, formatWeight } from '$lib/calc';
   import { buildPickList, roastGroupOrder } from '$lib/pick-list';
 
@@ -18,6 +18,11 @@
   const totalGreen = $derived(batches.reduce((n,g)=>n+g.calc.batchesUp*g.calc.batchWeight,0));
   const categories = [{type:'blend',label:'Blends'},{type:'single_origin',label:'Single origins'}] as const;
   function handleBackdropClick(e:MouseEvent) {if(e.target === e.currentTarget) onClose();}
+  function componentNote(c:ComponentCalc, groupLoss:number) {
+    const parts=[c.fromLeftover>0 ? `${formatWeight(c.share,units,1)} share − ${formatWeight(c.fromLeftover,units,1)} leftover` : `${formatWeight(c.share,units,1)} share`];
+    if (c.roastLossPct!==groupLoss) parts.push(`${c.roastLossPct}% loss`);
+    return parts.join(' · ');
+  }
 </script>
 
 <svelte:head>
@@ -44,7 +49,37 @@
           {#if rows.length}
             <h4 class="category-heading"><span>{category.label}</span><span>{rows.reduce((n,g)=>n+g.calc.batchesUp,0)} batches · {formatWeight(rows.reduce((n,g)=>n+g.calc.batchesUp*g.calc.batchWeight,0),units)}</span></h4>
             {#each rows as group}
-              <div class="batch-row"><span class="checkbox" aria-hidden="true"></span><strong>{group.label}</strong><div class="batch-amount"><b>{group.calc.batchesUp}</b><span>× {formatWeight(group.calc.batchWeight,units)}</span></div></div>
+              {#if group.calc.blendMethod === 'post'}
+                {@const comps = group.calc.components}
+                <div class="post-blend" data-group={group.label}>
+                  <div class="post-blend-head"><strong>{group.label}</strong><span class="method-tag">Post-roast</span><span class="post-blend-total">{formatWeight(group.calc.neededRoasted,units)} to blend</span><div class="batch-amount"><b>{group.calc.batchesUp}</b><span>× {formatWeight(group.calc.batchWeight,units)}</span></div></div>
+                  <div class="branch-row branch-labels" aria-hidden="true"><span></span><span>Component</span><span>Batches</span></div>
+                  {#each comps as c, i}
+                    <div class="branch-row">
+                      <span class="branch" aria-hidden="true">{i === comps.length - 1 ? '└─' : '├─'}</span>
+                      <div class="branch-name"><span class="checkbox" aria-hidden="true"></span><div>{c.name} <span class="muted">{c.pct}%</span><small>{componentNote(c, group.calc.roastLossPct)}</small></div></div>
+                      <span class="branch-batches">{#if c.batchesUp > 0}{c.batchesUp} × {formatWeight(group.calc.batchWeight,units)}{:else}<span class="muted">From leftover</span>{/if}</span>
+                    </div>
+                  {/each}
+                  <div class="blend-step">
+                    <div class="blend-step-head"><span class="checkbox" aria-hidden="true"></span><b>Blend after roasting</b><span class="muted">{formatWeight(group.calc.neededRoasted,units)} total</span></div>
+                    <div class="mix-row mix-labels" aria-hidden="true"><span>Coffee</span><span>Today's roast</span><span>From leftover</span><span>Into blend</span></div>
+                    {#each comps as c}
+                      <div class="mix-row"><span>{c.name}</span><span>{formatWeight(c.neededRoasted,units)}</span><span class:muted={c.fromLeftover <= 0}>{c.fromLeftover > 0 ? formatWeight(c.fromLeftover,units) : '—'}</span><span>{formatWeight(c.share,units)}</span></div>
+                    {/each}
+                    <div class="mix-row mix-total"><span>Total</span><span>{formatWeight(comps.reduce((n,c)=>n+c.neededRoasted,0),units)}</span><span>{formatWeight(comps.reduce((n,c)=>n+c.fromLeftover,0),units)}</span><span>{formatWeight(group.calc.neededRoasted,units)}</span></div>
+                  </div>
+                </div>
+              {:else if group.calc.scoops.length}
+                <div class="scoop-group" data-group={group.label}>
+                  <div class="batch-row"><span class="checkbox" aria-hidden="true"></span><strong>{group.label}</strong><span class="method-tag">Pre-roast</span><div class="batch-amount"><b>{group.calc.batchesUp}</b><span>× {formatWeight(group.calc.batchWeight,units)}</span></div></div>
+                  {#each group.calc.scoops as s, i}
+                    <div class="scoop-row"><span class="branch" aria-hidden="true">{i === group.calc.scoops.length - 1 ? '└─' : '├─'}</span><span>{s.name} <span class="muted">{s.pct}%</span></span><span class="scoop-per">{formatWeight(s.perBatch,units)} <span class="muted">/ batch</span></span><span class="muted scoop-total">{formatWeight(s.total,units)} total</span></div>
+                  {/each}
+                </div>
+              {:else}
+                <div class="batch-row"><span class="checkbox" aria-hidden="true"></span><strong>{group.label}</strong><div class="batch-amount"><b>{group.calc.batchesUp}</b><span>× {formatWeight(group.calc.batchWeight,units)}</span></div></div>
+              {/if}
             {/each}
           {/if}
         {/each}
@@ -104,8 +139,26 @@
   .page-header {font-size:11px;text-transform:uppercase;letter-spacing:.12em;border-bottom:2px solid var(--text);padding-bottom:12px;margin-bottom:24px;}
   .section-heading,.category-heading {font-size:12px;text-transform:uppercase;letter-spacing:.12em;margin:22px 0 12px;}
   .section-heading span:last-child,.category-heading span:last-child {font-weight:400;color:var(--text-muted);white-space:nowrap;}
-  .batch-row {display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--border);border-radius:4px;margin-bottom:7px;break-inside:avoid;font-size:13px;}
-  .batch-amount {display:flex;align-items:center;gap:10px;margin-left:auto;white-space:nowrap;font-size:12px;} .batch-amount b {font-size:24px;}
+  .batch-row {display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--border);border-radius:4px;margin-bottom:7px;break-inside:avoid;font-size:14px;}
+  .batch-amount {display:flex;align-items:center;gap:10px;margin-left:auto;white-space:nowrap;font-size:12px;} .batch-amount b {font-size:20px;}
+  .method-tag {font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--text-muted);font-weight:700;}
+  .post-blend .batch-amount {margin-left:0;}
+  .post-blend {border:2px solid var(--text);border-radius:4px;margin-bottom:7px;break-inside:avoid;font-size:12px;}
+  .post-blend-head {display:flex;align-items:center;gap:12px;padding:10px 12px;background:var(--bg-sunken);border-bottom:1px solid var(--border);font-size:14px;flex-wrap:wrap;}
+  .post-blend-head .method-tag {color:var(--accent);} .post-blend-total {font-size:12px;color:var(--text-muted);margin-right:auto;}
+  .branch-row {display:grid;grid-template-columns:28px minmax(0,1fr) 130px;gap:8px;align-items:center;padding:7px 12px;}
+  .branch-labels {padding-bottom:0;font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--text-muted);} .branch-labels span:last-child {text-align:right;}
+  .branch,.muted {color:var(--text-muted);} .branch-name {display:flex;align-items:center;gap:10px;min-width:0;} .branch-name small {display:block;font-size:12px;color:var(--text-muted);}
+  .branch-batches {text-align:right;white-space:nowrap;}
+  .blend-step {margin:4px 12px 12px;padding:10px 12px;border:1px dashed var(--text-muted);font-size:12px;}
+  .blend-step-head {display:flex;align-items:center;gap:10px;margin-bottom:8px;} .blend-step-head .muted {margin-left:auto;}
+  .mix-row {display:grid;grid-template-columns:minmax(0,1fr) 110px 110px 100px;gap:8px;padding:5px 0 5px 22px;} .mix-row span:not(:first-child) {text-align:right;}
+  .mix-labels {font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--text-muted);border-bottom:1px solid var(--border);padding-bottom:4px;}
+  .mix-total {border-top:1px solid var(--border);}
+  .scoop-group {margin-bottom:7px;break-inside:avoid;} .scoop-group .batch-row {margin-bottom:0;border-bottom-left-radius:0;border-bottom-right-radius:0;}
+  .scoop-row {display:grid;grid-template-columns:28px minmax(0,1fr) 140px 110px;gap:8px;align-items:center;padding:6px 12px;font-size:12px;border:1px solid var(--border);border-top:0;}
+  .scoop-row:last-child {border-bottom-left-radius:4px;border-bottom-right-radius:4px;}
+  .scoop-per,.scoop-total {text-align:right;}
   .checkbox {display:inline-block;width:12px;height:12px;border:1.3px solid currentColor;border-radius:2px;flex:0 0 12px;}
   .size-grid {display:flex;gap:8px;flex-wrap:wrap;} .size-card {flex:1;min-width:65px;padding:10px;border:1px solid var(--border);border-radius:4px;display:flex;flex-direction:column;gap:5px;}
   .size-label {font-size:11px;text-transform:uppercase;color:var(--text-muted);} .size-card strong {font-size:23px;}
@@ -128,7 +181,7 @@
     .page-header {display:none;}
     .section-heading,.category-heading {font-size:10pt;break-after:avoid;} .group-heading {font-size:9pt;break-after:avoid;}
     .size-summary {break-inside:avoid;break-after:avoid;} .batch-row {padding:8px 10px;font-size:10pt;} .batch-amount b {font-size:19pt;}
-    .pick-item,.bundle-item {font-size:9pt;padding:5px 0;} .group-section,.bundle-pack {margin:14px 0 18px;}
+    .pick-item,.bundle-item {font-size:9pt;padding:5px 0;} .post-blend-head {background:none;} .mix-row {font-size:9pt;} .group-section,.bundle-pack {margin:14px 0 18px;}
     .footer-summary {font-size:9pt;} .footer-summary strong {font-size:18pt;}
   }
 </style>

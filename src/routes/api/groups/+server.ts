@@ -4,14 +4,27 @@ import { query, withTransaction } from '$lib/db';
 import { newId, today } from '$lib/server/ids';
 import {
   handle, readBody, requireString, requireNumber, requireEnum, optionalId, requireId,
-  optionalBoolean, optionalDate, paramId
+  optionalBoolean, optionalDate, paramId, ValidationError
 } from '$lib/server/validate';
-import type { RoastGroup } from '$lib/types';
+import type { BlendMethod, RoastGroup } from '$lib/types';
+import { BlendError, normalizeComponents } from '$lib/blends';
 
 const GROUP_TYPES = ['blend', 'single_origin'] as const;
+const BLEND_METHODS = ['pre', 'post'] as const;
 
-function components(value: unknown): string {
-  return JSON.stringify(Array.isArray(value) ? value : []);
+/** Blend method and components for a group body. Single origins carry
+ *  neither; an absent blend_method keeps older clients on pre-roast. */
+function blendFields(body: Record<string, unknown>, type: (typeof GROUP_TYPES)[number]): [BlendMethod, string] {
+  if (type !== 'blend') return ['pre', '[]'];
+  const method = body.blend_method === undefined || body.blend_method === null
+    ? 'pre'
+    : requireEnum(body, 'blend_method', BLEND_METHODS);
+  try {
+    return [method, JSON.stringify(normalizeComponents(body.components, method, () => newId('comp')))];
+  } catch (err) {
+    if (err instanceof BlendError) throw new ValidationError(err.message);
+    throw err;
+  }
 }
 
 export const GET: RequestHandler = async ({ locals }) => {
@@ -28,20 +41,23 @@ export const POST: RequestHandler = async ({ request, locals }) => {
   return handle('Create group', async () => {
     const body = await readBody(request);
     const id = optionalId(body) ?? newId('group');
+    const type = requireEnum(body, 'type', GROUP_TYPES);
+    const [method, components] = blendFields(body, type);
     const result = await query(
-      `INSERT INTO roast_groups (id, label, batch_type, roast_loss_pct, type, components, active, created_at, tenant_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+      `INSERT INTO roast_groups (id, label, batch_type, roast_loss_pct, type, components, active, created_at, tenant_id, blend_method)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
        RETURNING *`,
       [
         id,
         requireString(body, 'label'),
         requireString(body, 'batch_type', 64),
         requireNumber(body, 'roast_loss_pct', { min: 0, max: 50 }),
-        requireEnum(body, 'type', GROUP_TYPES),
-        components(body.components),
+        type,
+        components,
         optionalBoolean(body, 'active', true),
         optionalDate(body, 'created_at') ?? today(),
-        locals.tenant!.id
+        locals.tenant!.id,
+        method
       ]
     );
     return json(result.rows[0], { status: 201 });
@@ -52,10 +68,12 @@ export const PUT: RequestHandler = async ({ request, locals }) => {
   if (!locals.tenant) return json({ error: 'Unauthorized' }, { status: 401 });
   return handle('Update group', async () => {
     const body = await readBody(request);
+    const type = requireEnum(body, 'type', GROUP_TYPES);
+    const [method, components] = blendFields(body, type);
     const result = await query(
       `UPDATE roast_groups
        SET label = $2, batch_type = $3, roast_loss_pct = $4,
-           type = $5, components = $6, active = $7, updated_at = CURRENT_TIMESTAMP
+           type = $5, components = $6, active = $7, blend_method = $9, updated_at = CURRENT_TIMESTAMP
        WHERE id = $1 AND tenant_id = $8
        RETURNING *`,
       [
@@ -63,10 +81,11 @@ export const PUT: RequestHandler = async ({ request, locals }) => {
         requireString(body, 'label'),
         requireString(body, 'batch_type', 64),
         requireNumber(body, 'roast_loss_pct', { min: 0, max: 50 }),
-        requireEnum(body, 'type', GROUP_TYPES),
-        components(body.components),
+        type,
+        components,
         optionalBoolean(body, 'active', true),
-        locals.tenant!.id
+        locals.tenant!.id,
+        method
       ]
     );
     if (!result.rows[0]) return json({ error: 'Group not found' }, { status: 404 });

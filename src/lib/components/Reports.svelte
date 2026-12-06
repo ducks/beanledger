@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { componentLeftovers } from '$lib/blends';
   import { coffeeWeightReport } from '$lib/coffee-weight-report';
   import { onMount } from 'svelte';
   import type { Order, PackagingType, Product, RoastGroup, UntrackedPackagingRequirement } from '$lib/types';
@@ -121,7 +122,7 @@
   const plan = $derived(
     groups.map((g) => ({
       ...g,
-      calc: calcGroup(g, rangeOrders, products, leftovers[g.id] ?? 0, batchOverrides)
+      calc: calcGroup(g, rangeOrders, products, leftovers[g.id] ?? 0, batchOverrides, componentLeftovers(g.id, leftovers))
     }))
   );
 
