@@ -35,7 +35,7 @@
         error = (await res.json().catch(() => ({}))).error || 'Could not accept invitation';
         return;
       }
-      goto('/');
+      goto('/', { invalidateAll: true });
     } finally {
       loading = false;
     }

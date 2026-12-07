@@ -42,6 +42,15 @@ export const PUT: RequestHandler = async ({ request, locals }) => {
       const result = await client.query('SELECT *, schedule_start::text FROM bundles WHERE id=$1 AND tenant_id=$2 FOR UPDATE', [requireId(body), tenantId]);
       const bundle = result.rows[0];
       if (!bundle) return json({error:'Bundle not found'}, {status:404});
+      if (body.name !== undefined) {
+        // Renaming changes which order line the bundle matches from now on;
+        // lines already imported keep their snapshot.
+        const name = requireString(body,'name');
+        const taken = await client.query('SELECT 1 FROM bundles WHERE tenant_id=$1 AND lower(btrim(name))=lower(btrim($2)) AND id<>$3', [tenantId,name,bundle.id]);
+        if (taken.rows.length) return json({error:'A bundle already uses that import name.'},{status:409});
+        await client.query('UPDATE bundles SET name=$3 WHERE id=$1 AND tenant_id=$2', [bundle.id,tenantId,name]);
+        if (body.schedule_start === undefined) return json({success:true});
+      }
       if (body.schedule_start !== undefined) {
         const schedule=readSchedule(body,bundle.contents_mode);
         await client.query('UPDATE bundles SET schedule_start=$3,schedule_interval=$4,schedule_unit=$5 WHERE id=$1 AND tenant_id=$2',[bundle.id,tenantId,...schedule]);

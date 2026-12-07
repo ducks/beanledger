@@ -1,4 +1,4 @@
-import {test,expect,TEST_USER,signupTenant, pickProduct } from './fixtures';
+import {test,expect,TEST_USER,signupTenant, pickProduct, createBundle, openLineupDates } from './fixtures';
 import {scheduledWindow} from '../../src/lib/bundles';
 import type {Page} from '@playwright/test';
 async function setup(page:Page) {
@@ -29,8 +29,8 @@ test('rotating schedules validate intervals and leave saved dates and imported s
 });
 test('bundle creation exposes start and frequency with automatically calculated Current and Next',async({page},info)=>{
  const {api}=await setup(page);await page.goto('/');await page.waitForLoadState('networkidle');await page.getByRole('button',{name:'Catalog',exact:true}).click();await page.getByRole('button',{name:'Bundles',exact:true}).click();
- await page.getByLabel('CSV bundle name').fill('Every other week');await page.getByLabel('Rotation start date',{exact:true}).fill('2026-10-01');await page.getByLabel('Repeat every',{exact:true}).fill('2');await page.getByLabel('Interval unit',{exact:true}).selectOption('weeks');await page.getByRole('button',{name:'Create bundle',exact:true}).click();
- await expect(page.getByLabel('Lineup start date')).toBeVisible();
+ await createBundle(page,{name:'Every other week',start:'2026-10-01',cadence:'Every 2 weeks'});
+ await openLineupDates(page);await expect(page.getByLabel('Lineup start date')).toBeVisible();
  const data=await (await api.get('/api/bundles')).json();const expected=scheduledWindow(data.bundles[0],data.today);
  await expect(page.getByLabel('Lineup start date')).toHaveValue(expected.from);await expect(page.getByLabel('Lineup end date')).toHaveValue(expected.to);
  await page.getByRole('button',{name:/^Next ·/}).click();const start=new Date(expected.to+'T00:00:00Z');start.setUTCDate(start.getUTCDate()+1);await expect(page.getByLabel('Lineup start date')).toHaveValue(start.toISOString().slice(0,10));

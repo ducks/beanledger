@@ -25,7 +25,7 @@
         return;
       }
 
-      goto('/');
+      goto('/', { invalidateAll: true });
     } catch (err) {
       error = 'Network error';
     } finally {
