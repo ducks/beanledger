@@ -25,6 +25,15 @@ test('product search narrows by name and bag size, and picks a single match', as
   await box.click();
   const listed = page.getByRole('listbox', { name: 'Product options' }).getByRole('option');
   await expect(listed).toHaveCount(4);
+  // The list floats over the dialog so nothing clips it, and rows retain size details.
+  await expect(page.getByRole('listbox', { name: 'Product options' })).toHaveCSS('position', 'fixed');
+  await expect(listed.first()).toContainText('Danche 100g sample');
+  await expect(listed.first().locator('.meta')).toContainText('oz');
+  // Verify the last option can actually receive a click, not just that it is fixed.
+  await expect.poll(() => listed.last().evaluate(el => {
+    const r=el.getBoundingClientRect();
+    return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+  })).toBe(true);
   await box.pressSequentially('Danche 10');
   await expect(listed).toHaveCount(1);
   await expect(listed).toContainText('Danche 10oz');

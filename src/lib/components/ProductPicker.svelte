@@ -5,12 +5,17 @@
   import { units } from '$lib/stores/units';
 
   /**
-   * One searchable dropdown. Open it and type: the list narrows by name,
-   * roast group, packaging and bag size ("Danche 10" → Danche 10 oz).
-   * Arrow keys move, Enter or a click picks, Escape closes.
+   * One searchable dropdown. Open it and type: the list narrows by product
+   * name, roast group, packaging and bag size ("Danche 10" → Danche 10 oz). Arrow keys move, Enter or
+   * a click picks, Escape closes. Products in disabledIds are left out of the
+   * list (a note says how many), so a long list never fills with rows that
+   * can't be picked. The list floats over the page, so a modal or card
+   * never clips it.
    */
-  let {products,groups,value=$bindable(''),label='Product',disabled=false,disabledIds=[]}: {
+  let {products,groups,value=$bindable(''),label='Product',disabled=false,disabledIds=[],hideLabel=false}: {
     products:Product[]; groups:RoastGroup[]; value?:string; label?:string; disabled?:boolean; disabledIds?:string[];
+    /** Keep the label for screen readers only, when the surrounding card already names the field. */
+    hideLabel?:boolean;
   }=$props();
 
   const uid = Math.random().toString(36).slice(2, 9);
@@ -21,11 +26,38 @@
   let input: HTMLInputElement | undefined = $state();
   let list: HTMLUListElement | undefined = $state();
 
-  const options = $derived(searchProducts(products, groups, query, $units));
+  const matched = $derived(searchProducts(products, groups, query, $units));
+  const options = $derived(matched.filter((p) => !disabledIds.includes(p.id)));
+  const hiddenCount = $derived(matched.length - options.length);
+  let listStyle = $state('');
+
+  /** Place the list under the input (or above it when there's no room),
+   *  in viewport coordinates so no scrolling container clips it. */
+  function place() {
+    if (!input) return;
+    const r = input.getBoundingClientRect();
+    const width = Math.min(Math.max(r.width, 360), window.innerWidth - 16);
+    const left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8));
+    const below = window.innerHeight - r.bottom - 12;
+    const above = r.top - 12;
+    const up = below < 220 && above > below;
+    const max = Math.max(160, Math.min(320, up ? above : below));
+    listStyle = up
+      ? `left:${left}px;width:${width}px;bottom:${window.innerHeight - r.top + 4}px;max-height:${max}px`
+      : `left:${left}px;width:${width}px;top:${r.bottom + 4}px;max-height:${max}px`;
+  }
+  $effect(() => {
+    if (!open) return;
+    place();
+    const onMove = () => place();
+    window.addEventListener('scroll', onMove, true);
+    window.addEventListener('resize', onMove);
+    return () => { window.removeEventListener('scroll', onMove, true); window.removeEventListener('resize', onMove); };
+  });
   const selected = $derived(products.find((p) => p.id === value));
   const isDisabled = (p: Product) => disabledIds.includes(p.id);
   const size = (p: Product) => `${formatPackageSize(p.lbs, $units)}${p.packaging_label ? ` · ${p.packaging_label}` : ''}`;
-  const shown = $derived(open ? query : selected ? `${selected.name} · ${formatPackageSize(selected.lbs, $units)}` : value ? 'Unavailable product — choose a replacement' : '');
+  const shown = $derived(open ? query : selected ? `${selected.name} · ${size(selected)}` : value ? 'Unavailable product — choose a replacement' : '');
 
   function firstEnabled(from = 0, step = 1): number {
     for (let i = from; i >= 0 && i < options.length; i += step) if (!isDisabled(options[i])) return i;
@@ -65,7 +97,7 @@
 </script>
 
 <div class="product-picker">
-  <label for="product-input-{uid}">{label}</label>
+  <label for="product-input-{uid}" class:sr-only={hideLabel}>{label}</label>
   <div class="combo" class:open>
     <input
       bind:this={input}
@@ -80,6 +112,7 @@
       data-product-id={value}
       placeholder={open ? 'Type name and size' : 'Choose a product'}
       value={shown}
+      title={!open && selected ? `${selected.name} · ${size(selected)}` : undefined}
       {disabled}
       onfocus={openList}
       onclick={openList}
@@ -90,7 +123,7 @@
     <button type="button" class="toggle" tabindex="-1" aria-hidden="true" {disabled}
       onmousedown={(e) => { e.preventDefault(); if (open) close(); else { input?.focus(); openList(); } }}></button>
     {#if open}
-      <ul bind:this={list} id={listId} role="listbox" aria-label="{label} options">
+      <ul bind:this={list} id={listId} role="listbox" aria-label="{label} options" style={listStyle}>
         {#each options as p, i (p.id)}
           <!-- Keyboard is handled on the combobox input (arrows, Enter), per the ARIA combobox pattern. -->
           <!-- svelte-ignore a11y_click_events_have_key_events -->
@@ -107,11 +140,14 @@
             onmousemove={() => { if (!isDisabled(p)) active = i; }}
           >
             <span class="name">{p.name}</span>
-            <span class="meta">{size(p)}{isDisabled(p) ? ' · already selected' : ''}</span>
+            <span class="meta">{size(p)}</span>
           </li>
         {:else}
-          <li class="empty" role="presentation">No products match “{query.trim()}”</li>
+          <li class="empty" role="presentation">{matched.length ? 'Every match is already used in another slot' : `No products match “${query.trim()}”`}</li>
         {/each}
+        {#if hiddenCount > 0 && options.length}
+          <li class="note" role="presentation">{hiddenCount} hidden: already used in another slot</li>
+        {/if}
       </ul>
     {/if}
   </div>
@@ -120,10 +156,11 @@
 <style>
   .product-picker { display: grid; gap: 5px; min-width: 0; width: 100%; }
   label { font-size: 12px; color: var(--text); }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .combo { position: relative; }
   input {
     box-sizing: border-box; width: 100%; min-width: 0; min-height: 40px; padding: 9px 36px 9px 9px;
-    font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 0;
+    font: inherit; font-size: 12px; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 0;
     text-overflow: ellipsis; cursor: pointer;
   }
   .open input { cursor: text; border-color: var(--text); outline: 2px solid var(--accent); outline-offset: 0; }
@@ -134,17 +171,18 @@
   }
   :global([data-theme="dark"]) .toggle { background-image: url('/images/ui/chevron-on-dark.svg'); }
   .open .toggle { transform: rotate(180deg); }
+  /* Fixed to the viewport (see place()), so modals and cards never clip it. */
   ul {
-    position: absolute; z-index: 20; top: calc(100% + 2px); left: 0; right: 0; margin: 0; padding: 0; list-style: none;
-    max-height: 280px; overflow-y: auto; background: var(--bg-raised); border: 1px solid var(--text);
+    position: fixed; z-index: 1000; margin: 0; padding: 0; list-style: none; box-sizing: border-box;
+    overflow-y: auto; overflow-x: hidden; background: var(--bg-raised); border: 1px solid var(--text);
   }
-  li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 10px; font-size: 12px; cursor: pointer; border-bottom: 1px solid var(--border); }
+  li { padding: 7px 10px; font-size: 11px; line-height: 1.35; cursor: pointer; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
   li:last-child { border-bottom: 0; }
   li.active { background: var(--text); color: var(--bg); }
+  li[aria-selected='true'] { font-weight: 700; }
+  .name, .meta { display: block; }
+  .meta { color: var(--text-muted); font-size: 11px; }
   li.active .meta { color: var(--bg); }
-  li[aria-selected='true'] .name { font-weight: 700; }
-  li[aria-disabled='true'] { color: var(--text-muted); cursor: not-allowed; }
-  .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .meta { flex: 0 0 auto; color: var(--text-muted); white-space: nowrap; }
-  .empty { color: var(--text-muted); cursor: default; }
+  .empty, .note { color: var(--text-muted); cursor: default; }
+  .note { font-size: 10px; background: var(--bg-sunken); }
 </style>

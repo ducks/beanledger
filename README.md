@@ -526,3 +526,18 @@ controls, and a joined workspace toolbar. Reports no longer includes the
 “Units by coffee weight” section; package-size information remains on pick lists.
 Information buttons have spacing above and below, and help popup descriptions
 are separated from their close controls.
+
+
+### Bundle lineup workspace
+
+The Bundles tab lists subscriptions and sampler packs beside their Current/Next
+lineups. New rotating bundles offer weekly, every-two-weeks, and monthly cadences.
+Existing custom and legacy schedules are preserved when renaming a bundle; choosing
+a cadence explicitly changes defaults for future unsaved lineups. Saved lineup dates
+and imported product snapshots remain unchanged. Past lineups indicate historical
+selections, not shipment confirmation.
+
+Product dropdowns float above scrolling dialogs and retain size/packaging details.
+Search continues to match product names, roast groups, packaging, and bag sizes.
+Sign-in, sign-out, invitations, and email verification refresh the shared account
+state immediately. This update requires no additional database migration.

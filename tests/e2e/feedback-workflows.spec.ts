@@ -1,4 +1,4 @@
-import { test, expect, TEST_USER, pickProduct } from './fixtures';
+import { test, expect, TEST_USER, pickProduct, createBundle, openLineupDates } from './fixtures';
 import { Client } from 'pg';
 
 async function setup(page: any) {
@@ -142,8 +142,8 @@ test('custom subscription ranges survive reload, reject overlaps and preserve im
   const format=await (await api.post('/api/csv-formats',{data:{name:'Subscriptions',config:{productNameColumn:'Name',quantityColumn:'Qty'}}})).json();
   await catalog(page);
   await page.getByRole('button',{name:'Bundles',exact:true}).click();
-  await page.getByLabel('CSV bundle name').fill('Flexible subscription');
-  await page.getByRole('button',{name:'Create bundle',exact:true}).click();
+  await createBundle(page,{name:'Flexible subscription'});
+  await openLineupDates(page);
   await page.getByLabel('Lineup start date').fill('2026-12-07');
   await page.getByLabel('Lineup end date').fill('2027-01-09');
   await page.getByRole('button',{name:'Remove slot 3',exact:true}).click();
@@ -159,6 +159,7 @@ test('custom subscription ranges survive reload, reject overlaps and preserve im
   const preview=await (await api.post('/api/orders/import',{data:input})).json();
   expect((await api.post('/api/orders/import',{data:{...input,confirm:true,bundlePreviewToken:preview.bundlePreviewToken}})).status()).toBe(200);
   const orders=await (await api.get('/api/orders?date=2026-12-07')).json();
+  await openLineupDates(page);
   await page.getByLabel('Lineup start date').fill('2026-12-08');
   await page.getByRole('button',{name:'Save contents',exact:true}).click();
   await expect.poll(async()=> (await (await api.get('/api/bundles')).json()).bundles[0].revisions.length).toBe(2);

@@ -92,7 +92,7 @@ test('bundle cards show size choices, retained slot selections and printable sec
   await catalog(page); await page.getByRole('button',{name:'Bundles',exact:true}).click();
   await page.getByLabel('Filter by bag size').selectOption(String(.75));
   await pickProduct(page,'Slot 1',products[3]);
-  await expect(page.getByText(/2 imported source line\(s\) keep Kenya 12oz \(2 bag\(s\)\)/)).toBeVisible();
+  await expect(page.getByText('Changed. 2 imported orders keep Kenya 12oz (2 bags).')).toBeVisible();
   await page.getByRole('button',{name:'Save contents',exact:true}).click();
   await expect(page.getByRole('status')).toContainText('Contents saved');
   await page.screenshot({path:info.outputPath('bundle-cards.png'),fullPage:true});

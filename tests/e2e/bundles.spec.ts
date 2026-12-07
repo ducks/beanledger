@@ -1,4 +1,4 @@
-import { test, expect, TEST_USER, signupTenant, pickProduct } from './fixtures';
+import { test, expect, TEST_USER, signupTenant, pickProduct, createBundle } from './fixtures';
 import type { APIRequestContext } from '@playwright/test';
 
 async function setup(api:APIRequestContext) {
@@ -95,16 +95,14 @@ test('roaster configures current and next lineups and previews bundles through t
   await page.waitForLoadState('networkidle');
   await page.getByRole('button',{name:/Catalog/}).click();
   await page.getByRole('button',{name:'Bundles',exact:true}).click();
-  await page.getByLabel('CSV bundle name').fill('Subscription UI');
-  await page.getByLabel('Rotation start date',{exact:true}).fill(calendar.current);
-  await page.getByRole('button',{name:'Create bundle',exact:true}).click();
+  await createBundle(page,{name:'Subscription UI',start:calendar.current});
   for(let i=0;i<3;i++) await pickProduct(page,`Slot ${i+1}`,p[i]);
   await page.getByRole('button',{name:'Save contents',exact:true}).click();
   await expect(page.getByRole('status')).toContainText('Contents saved');
   await page.getByRole('button',{name:/^Next ·/}).click();
   await expect(page.getByRole('combobox',{name:'Slot 1',exact:true})).toHaveAttribute('data-product-id','');
   for(let i=0;i<3;i++) await pickProduct(page,`Slot ${i+1}`,p[i+1]);
-  await expect(page.getByText(/Recently selected/).first()).toBeVisible();
+  await expect(page.locator('.slot .tag.warn',{hasText:'Recent'}).first()).toHaveAttribute('title',/Recently selected in/);
   await page.getByRole('button',{name:'Save contents',exact:true}).click();
   await expect(page.getByRole('status')).toContainText('Contents saved');
   await page.getByRole('button',{name:/^Current ·/}).click();
@@ -172,4 +170,58 @@ test('bundle validation prevents stale edits and inactive contents; packaging co
   expect(importData.every((o:{bundle_snapshot:{components:unknown[]}})=>o.bundle_snapshot.components.length===3)).toBe(true);
   expect((await api.delete(`/api/production-days/${calendar.current}`)).ok()).toBe(true);
   expect((await (await api.get('/api/bundles')).json()).bundles.find((b:{id:string})=>b.id===bundle.id).imported_usage).toEqual([]);
+});
+
+test('edit bundle renames, refuses a taken name and changes cadence without touching saved lineups',async({page})=>{
+  const api=page.request;
+  const {products:p,calendar}=await setup(api);
+  await create(api,'Taken name');
+  const sub=await (await api.post('/api/bundles',{data:{name:'Origin club',contents_mode:'rotating',quantity_mode:'bags',schedule_start:calendar.current,schedule_interval:2,schedule_unit:'weeks'}})).json();
+  await save(api,sub.id,calendar.current,[p[0].id,p[1].id]);
+  expect((await api.put('/api/bundles',{data:{id:sub.id,name:' taken NAME '}})).status()).toBe(409);
+
+  await page.goto('/');
+  await page.waitForLoadState('networkidle');
+  await page.getByRole('button',{name:/Catalog/}).click();
+  await page.getByRole('button',{name:'Bundles',exact:true}).click();
+  await page.getByRole('button',{name:/^Origin club/}).click();
+  await expect(page.getByText(/Rotating, every 2 weeks, started/)).toBeVisible();
+  await page.getByRole('button',{name:'Edit bundle',exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:'Edit bundle'});
+  await dialog.getByLabel('Name (must match the order line)').fill('Origin club 2');
+  await dialog.getByRole('button',{name:'Monthly',exact:true}).click();
+  await dialog.getByRole('button',{name:'Save changes',exact:true}).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('status')).toContainText('Bundle saved');
+  await expect(page.getByText(/Rotating, monthly, started/)).toBeVisible();
+
+  const saved=(await (await api.get('/api/bundles')).json()).bundles.find((b:{id:string})=>b.id===sub.id);
+  expect(saved).toMatchObject({name:'Origin club 2',schedule_interval:1,schedule_unit:'months'});
+  expect(saved.revisions).toHaveLength(1);
+  expect(saved.revisions[0].components.map((c:{product_id:string})=>c.product_id)).toEqual([p[0].id,p[1].id]);
+});
+
+
+test('renaming custom and legacy bundles preserves their schedules', async ({page}) => {
+  const api=page.request;
+  await setup(api);
+  for (const schedule of [{}, {schedule_start:'2026-12-01',schedule_interval:10,schedule_unit:'days'}]) {
+    const name='Custom '+Object.keys(schedule).length;
+    const response=await api.post('/api/bundles',{data:{name,contents_mode:'rotating',quantity_mode:'bags',...schedule}});
+    expect(response.status()).toBe(201);
+    const created=await response.json();
+    const before=(await (await api.get('/api/bundles')).json()).bundles.find((b:{id:string})=>b.id===created.id);
+    await page.goto('/');
+    await page.waitForLoadState('networkidle');
+    await page.getByRole('button',{name:'Catalog',exact:true}).click();
+    await page.getByRole('button',{name:'Bundles',exact:true}).click();
+    await page.getByRole('button',{name:new RegExp(name+'.*slots|'+name+'.*lineup')}).click();
+    await page.getByRole('button',{name:'Edit bundle',exact:true}).click();
+    await page.getByLabel('Name (must match the order line)').fill(name+' renamed');
+    await page.getByRole('button',{name:'Save changes',exact:true}).click();
+    await expect(page.getByRole('status')).toContainText('Bundle saved');
+    const after=(await (await api.get('/api/bundles')).json()).bundles.find((b:{id:string})=>b.id===before.id);
+    expect(after.name).toBe(name+' renamed');
+    for (const key of ['schedule_start','schedule_interval','schedule_unit']) expect(after[key]).toBe(before[key]);
+  }
 });

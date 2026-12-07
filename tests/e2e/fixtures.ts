@@ -109,3 +109,24 @@ export async function pickProduct(page: import('@playwright/test').Page, label: 
   await page.locator(`[role="option"][data-product-id="${product.id}"]`).click();
   await expect(box).toHaveAttribute('data-product-id', product.id);
 }
+
+/** Create a bundle through the New bundle dialog. */
+export async function createBundle(page: import('@playwright/test').Page, opts: { name: string; start?: string; cadence?: 'Weekly' | 'Every 2 weeks' | 'Monthly'; fixed?: boolean; packs?: boolean }) {
+  await page.getByRole('button', { name: '+ New bundle', exact: true }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'New bundle' });
+  await dialog.getByLabel('Name (must match the order line)').fill(opts.name);
+  if (opts.fixed) await dialog.getByRole('button', { name: 'Fixed', exact: true }).click();
+  if (opts.packs) await dialog.getByRole('button', { name: 'Packs', exact: true }).click();
+  if (!opts.fixed) {
+    if (opts.cadence) await dialog.getByRole('button', { name: opts.cadence, exact: true }).click();
+    if (opts.start) await dialog.getByLabel('First cycle starts').fill(opts.start);
+  }
+  await dialog.getByRole('button', { name: 'Create bundle', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+}
+
+/** Open the lineup's date fields, which sit behind "Adjust dates". */
+export async function openLineupDates(page: import('@playwright/test').Page) {
+  const details = page.locator('details.adjust');
+  if (!(await details.evaluate((el) => (el as HTMLDetailsElement).open))) await details.locator('summary').click();
+}

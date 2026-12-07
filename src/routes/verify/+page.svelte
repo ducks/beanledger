@@ -2,6 +2,7 @@
   import AuthShell from '$lib/components/AuthShell.svelte';
   import { onMount } from 'svelte';
   import { page } from '$app/stores';
+  import { invalidateAll } from '$app/navigation';
 
   let status = $state<'working' | 'ok' | 'error'>('working');
   let message = $state('');
@@ -15,6 +16,8 @@
     });
     const data = await res.json().catch(() => ({}));
     status = res.ok ? 'ok' : 'error';
+    // A signed-in user's layout still says unverified; reload it so the banner clears.
+    if (res.ok) await invalidateAll();
     message = res.ok ? 'Your email address is verified.' : data.error || 'Verification failed';
   });
 </script>

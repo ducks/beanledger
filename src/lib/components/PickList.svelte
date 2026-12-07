@@ -74,7 +74,7 @@
                 <div class="scoop-group" data-group={group.label}>
                   <div class="batch-row"><span class="checkbox" aria-hidden="true"></span><strong>{group.label}</strong><span class="method-tag">Pre-roast</span><div class="batch-amount"><b>{group.calc.batchesUp}</b><span>× {formatWeight(group.calc.batchWeight,units)}</span></div></div>
                   {#each group.calc.scoops as s, i}
-                    <div class="scoop-row"><span class="branch" aria-hidden="true">{i === group.calc.scoops.length - 1 ? '└─' : '├─'}</span><span>{s.name} <span class="muted">{s.pct}%</span></span><span class="scoop-per">{formatWeight(s.perBatch,units)} <span class="muted">/ batch</span></span><span class="muted scoop-total">{formatWeight(s.total,units)} total</span></div>
+                    <div class="scoop-row"><span class="branch" aria-hidden="true">{i === group.calc.scoops.length - 1 ? '└─' : '├─'}</span><span>{s.name} <span class="muted">{s.pct}%</span></span><span class="scoop-per">{formatWeight(s.perBatch,units)} <span class="muted">/ batch</span></span></div>
                   {/each}
                 </div>
               {:else}
@@ -156,9 +156,9 @@
   .mix-labels {font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--text-muted);border-bottom:1px solid var(--border);padding-bottom:4px;}
   .mix-total {border-top:1px solid var(--border);}
   .scoop-group {margin-bottom:7px;break-inside:avoid;} .scoop-group .batch-row {margin-bottom:0;border-bottom-left-radius:0;border-bottom-right-radius:0;}
-  .scoop-row {display:grid;grid-template-columns:28px minmax(0,1fr) 140px 110px;gap:8px;align-items:center;padding:6px 12px;font-size:12px;border:1px solid var(--border);border-top:0;}
+  .scoop-row {display:grid;grid-template-columns:28px minmax(0,1fr) 140px;gap:8px;align-items:center;padding:6px 12px;font-size:12px;border:1px solid var(--border);border-top:0;}
   .scoop-row:last-child {border-bottom-left-radius:0;border-bottom-right-radius:0;}
-  .scoop-per,.scoop-total {text-align:right;}
+  .scoop-per {text-align:right;}
   .checkbox {display:inline-block;width:12px;height:12px;border:1.3px solid currentColor;border-radius:0;flex:0 0 12px;}
   .size-grid {display:flex;gap:8px;flex-wrap:wrap;} .size-card {flex:1;min-width:65px;padding:10px;border:1px solid var(--border);border-radius:0;display:flex;flex-direction:column;gap:5px;}
   .size-label {font-size:11px;text-transform:uppercase;color:var(--text-muted);} .size-card strong {font-size:23px;}

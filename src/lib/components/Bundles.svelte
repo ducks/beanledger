@@ -1,6 +1,5 @@
 <script lang="ts">
   import ProductPicker from './ProductPicker.svelte';
-  import InfoPopover from './InfoPopover.svelte';
   import { onMount } from 'svelte';
   import { cycleLabel, latestLineups, lineupWindow, planningWindows, type Bundle, type BundleRevision } from '$lib/bundles';
   import type { Product, RoastGroup } from '$lib/types';
@@ -20,15 +19,17 @@
   let dateTo = $state('');
   let slots = $state<{product_id:string;quantity:number}[]>([]);
   let baseRevision = $state<string|null>(null);
-  let name = $state('');
-  let contentsMode = $state<'fixed'|'rotating'>('rotating');
-  let scheduleStart = $state(new Date().toISOString().slice(0,10));
-  let scheduleInterval = $state(2);
-  let scheduleUnit = $state<'days'|'weeks'|'months'>('weeks');
-  let editStart = $state('');
-  let editInterval = $state(2);
-  let editUnit = $state<'days'|'weeks'|'months'>('weeks');
-  let quantityMode = $state<'bags'|'packs'>('bags');
+  /** The three cycles a rotating bundle can run on. */
+  const CADENCES = [
+    { key: 'w1', label: 'Weekly', interval: 1, unit: 'weeks' },
+    { key: 'w2', label: 'Every 2 weeks', interval: 2, unit: 'weeks' },
+    { key: 'm1', label: 'Monthly', interval: 1, unit: 'months' }
+  ] as const;
+  type CadenceKey = typeof CADENCES[number]['key'];
+  type Draft = { name:string; mode:'fixed'|'rotating'; qty:'bags'|'packs'; cadence:CadenceKey|''; start:string };
+  let editor = $state<null|'new'|'edit'>(null);
+  let draft = $state<Draft>({ name:'', mode:'rotating', qty:'bags', cadence:'w2', start:new Date().toISOString().slice(0,10) });
+  let adjustDates = $state(false);
   let error = $state('');
   let message = $state('');
   let busy = $state(false);
@@ -64,6 +65,74 @@
     }
     return [...counts.values()];
   }
+  const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const md = (d:string) => `${MONTHS[Number(d.slice(5,7))-1]} ${Number(d.slice(8,10))}`;
+  const longDate = (d:string) => `${md(d)}, ${d.slice(0,4)}`;
+  const span = (from:string, to:string) => from.slice(0,7)===to.slice(0,7) ? `${md(from)}–${Number(to.slice(8,10))}` : `${md(from)} – ${md(to)}`;
+  function cadenceOf(b: Pick<Bundle,'schedule_interval'|'schedule_unit'>): CadenceKey | '' {
+    return CADENCES.find(c => c.interval === b.schedule_interval && c.unit === b.schedule_unit)?.key ?? '';
+  }
+  function cadenceLabel(b: Bundle) {
+    if (b.contents_mode !== 'rotating') return 'Fixed';
+    const known = CADENCES.find(c => c.key === cadenceOf(b));
+    if (known) return known.label;
+    return b.schedule_start ? `Every ${b.schedule_interval} ${b.schedule_unit}` : 'Half-month (legacy)';
+  }
+  const slotCount = (b: Bundle) => (b.contents_mode==='fixed' ? b.revisions.find(r=>r.cycle_start===null) : latestLineups(b)[0])?.components.length ?? 0;
+  function listSummary(b: Bundle) {
+    const n = slotCount(b);
+    return `${cadenceLabel(b)} · ${n ? `${n} slot${n===1?'':'s'}` : 'no lineup yet'} · ${b.quantity_mode}`;
+  }
+  const summaryLine = $derived(bundle ? [
+    bundle.contents_mode==='rotating'
+      ? `Rotating, ${cadenceLabel(bundle).toLowerCase()}${bundle.schedule_start ? `, started ${longDate(bundle.schedule_start)}` : ''}`
+      : 'Fixed contents',
+    `${slots.length} slot${slots.length===1?'':'s'}`,
+    `qty means ${bundle.quantity_mode}`,
+    `matches order line “${bundle.name}”`
+  ].join(' · ') : '');
+  const planning = $derived(bundle && bundle.contents_mode==='rotating' ? planningWindows(bundle,today) : null);
+  const viewingSaved = $derived(!!bundle && bundle.contents_mode==='rotating' && window!=='current' && window!=='next');
+  const scopeOf = (i:number) => bundle?.quantity_mode==='packs' ? 'Every pack' : i===0 ? 'Every order' : `Qty ${i+1}+`;
+  function lastUsed(id:string) {
+    if(!bundle) return '';
+    const group=products.find(p=>p.id===id)?.group_id;
+    const last=latestLineups(bundle).map(r=>({r,w:lineupWindow(r)})).filter(x=>x.w.from<dateFrom && x.r.components.some(c=>c.group_id===group)).sort((a,b)=>b.w.from.localeCompare(a.w.from))[0];
+    return last ? `Used ${span(last.w.from,last.w.to)}` : 'Not used before';
+  }
+  function openNew() {
+    draft = { name:'', mode:'rotating', qty:'bags', cadence:'w2', start:today };
+    editor='new'; error='';
+  }
+  function openEdit() {
+    if(!bundle) return;
+    draft = { name:bundle.name, mode:bundle.contents_mode, qty:bundle.quantity_mode, cadence:bundle.contents_mode==='rotating' ? (cadenceOf(bundle) || '') : '', start:bundle.schedule_start ?? today };
+    editor='edit'; error='';
+  }
+  const draftReady = $derived(!!draft.name.trim() && (draft.mode!=='rotating' || ((!!draft.cadence && !!draft.start) || (editor==='edit' && !draft.cadence))));
+  async function submitEditor() {
+    if(!draftReady) return;
+    const cadence = CADENCES.find(c=>c.key===draft.cadence);
+    const schedule = draft.mode==='rotating' && cadence ? {schedule_start:draft.start,schedule_interval:cadence.interval,schedule_unit:cadence.unit} : {};
+    const wasNew = editor==='new';
+    busy=true; error='';
+    try {
+      if (editor==='new') {
+        const created=await api('/api/bundles',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:draft.name.trim(),contents_mode:draft.mode,quantity_mode:draft.qty,...schedule})});
+        selected=created.id;
+      } else if (bundle) {
+        const changes: Record<string,unknown> = {id:bundle.id};
+        if (draft.name.trim()!==bundle.name) changes.name=draft.name.trim();
+        const sameSchedule = bundle.schedule_start===draft.start && cadenceOf(bundle)===draft.cadence;
+        if (bundle.contents_mode==='rotating' && cadence && !sameSchedule) Object.assign(changes,schedule);
+        if (Object.keys(changes).length>1) await api('/api/bundles',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(changes)});
+      }
+      editor=null; window='current'; await load();
+      message = wasNew ? 'Bundle created. Fill the slots, then save the lineup.' : 'Bundle saved. Lineups already saved and orders already imported are unchanged.';
+    } catch(e) { error=e instanceof Error?e.message:'Could not save bundle'; }
+    finally { busy=false; }
+  }
+  function onEditorKey(e: KeyboardEvent) { if (e.key==='Escape' && editor) { e.stopPropagation(); editor=null; } }
   const imported = $derived(bundle?.revisions.filter(r=>r.cycle_start===(bundle.contents_mode==='fixed'?null:date)).reduce((n,r)=>n+r.imported_lines,0)??0);
 
   async function api(url:string, options?:RequestInit) {
@@ -80,9 +149,7 @@
   }
   function resetSlots() {
     const chosen=bundles.find(b=>b.id===selected);
-    editStart=chosen?.schedule_start ?? today;
-    editInterval=chosen?.schedule_interval ?? 2;
-    editUnit=chosen?.schedule_unit ?? 'weeks';
+    adjustDates=false;
     const planning=planningWindows(chosen,today);
     current=planning.current.key; next=planning.next.key;
     const key=window==='current'?current:window==='next'?next:window;
@@ -94,14 +161,6 @@
     slots=rev ? rev.components.map(c=>({product_id:c.product_id,quantity:c.quantity})) : Array.from({length:3},()=>({product_id:'',quantity:1}));
     message='';
   }
-  async function create() {
-    busy=true; error='';
-    try {
-      const created=await api('/api/bundles',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,contents_mode:contentsMode,quantity_mode:quantityMode,...(contentsMode==='rotating'?{schedule_start:scheduleStart,schedule_interval:scheduleInterval,schedule_unit:scheduleUnit}:{})})});
-      selected=created.id; window='current'; name=''; await load();
-    } catch(e) { error=e instanceof Error?e.message:'Could not create bundle'; }
-    finally {busy=false;}
-  }
   async function save() {
     if(!bundle) return;
     busy=true; error='';
@@ -110,15 +169,6 @@
       if (bundle.contents_mode === 'rotating') window=date;
       await load(); message='Contents saved. Existing imported orders are unchanged.';
     } catch(e) {error=e instanceof Error?e.message:'Could not save contents';}
-    finally {busy=false;}
-  }
-  async function saveSchedule() {
-    if(!bundle) return;
-    busy=true;error='';
-    try {
-      await api('/api/bundles',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:bundle.id,schedule_start:editStart,schedule_interval:editInterval,schedule_unit:editUnit})});
-      window='current';await load();message='Schedule saved. Existing lineup dates and imported orders are unchanged.';
-    } catch(e) {error=e instanceof Error?e.message:'Could not save schedule';}
     finally {busy=false;}
   }
   async function archive() {
@@ -134,135 +184,250 @@
     const past=latestLineups(bundle).filter(r=>lineupWindow(r).from < dateFrom);
     const cycles=past.sort((a,b)=>lineupWindow(b).from.localeCompare(lineupWindow(a).from)).slice(0,2).map(r=>r.cycle_start);
     const last=past.filter(r=>cycles.includes(r.cycle_start)).find(r=>r.components.some(c=>c.group_id===group));
-    return last ? `Recently selected in ${historyLabel(last)}.` : '';
+    return last ? `Recently selected in ${historyLabel(last)}` : '';
   }
   function historyLabel(r:BundleRevision) {
-    return r.cycle_start ? `${r.date_from ?? r.cycle_start} – ${r.date_to ?? cycleLabel(r.cycle_start).slice(-10)}` : 'Fixed contents';
+    if (!r.cycle_start) return 'Fixed contents';
+    const w=lineupWindow(r);
+    return `${span(w.from,w.to)}, ${w.to.slice(0,4)}`;
   }
   onMount(()=>{load().catch(e=>{error=e.message;});});
 </script>
 
+<svelte:window onkeydown={onEditorKey} />
+
 <section aria-label="Bundles" class="bundles">
-  <h3>Bundles</h3>
-  <InfoPopover label="Bundles help"><p>Split subscription and sampler lines into existing products. Bag-count subscriptions take one bag from each slot in order; pack quantities multiply every component.</p></InfoPopover>
-  <InfoPopover label="Lineup dates help"><p>Rotating lineups use the <strong>production date</strong>: choose any inclusive start and end dates. Ranges for the same bundle must not overlap. A start date and frequency calculate new lineup windows automatically; legacy bundles keep half-month defaults until you set a schedule. saved lineups can be edited without changing existing imports.</p></InfoPopover>
-  {#if error}<p role="alert" class="error">{error}</p><button onclick={()=>load().catch(e=>error=e.message)} disabled={busy}>Reload bundles</button>{/if}
-  {#if message}<p role="status">{message}</p>{/if}
-  {#if !ready && !error}<p>Loading bundles…</p>{/if}
+  {#if error && !editor}<div class="alert" role="alert"><span>{error}</span><button class="link" onclick={()=>load().catch(e=>error=e.message)} disabled={busy}>Reload bundles</button></div>{/if}
+  {#if !ready && !error}<p class="muted">Loading bundles…</p>{/if}
   {#if ready}
-    <details class="create" open={bundles.length===0}>
-      <summary>Create a bundle</summary>
-      <form onsubmit={(e)=>{e.preventDefault();create();}}>
-        <label>CSV bundle name<input required maxlength="200" bind:value={name} placeholder="Exact incoming subscription or sampler name" /></label>
-        <label>Contents<select bind:value={contentsMode}><option value="rotating">Rotating single origins</option><option value="fixed">Fixed sampler / pack</option></select></label>
-        <label>CSV quantity means<select bind:value={quantityMode}><option value="bags">Bags — fill slots in order</option><option value="packs">Packs — multiply all components</option></select></label>
-        {#if contentsMode==='rotating'}
-          <label>Rotation start date<input type="date" bind:value={scheduleStart} required/></label>
-          <label>Repeat every<input type="number" min="1" max="365" step="1" bind:value={scheduleInterval} required/></label>
-          <label>Interval unit<select aria-label="Interval unit" bind:value={scheduleUnit}><option value="days">Days</option><option value="weeks">Weeks</option><option value="months">Months</option></select></label>
-        {/if}
-        <button disabled={busy || !name.trim()}>Create bundle</button>
-      </form>
-    </details>
-    {#if bundles.length}
-      <label>Bundle<select bind:value={selected} onchange={()=>{window='current';resetSlots();}} disabled={busy}>
-        {#each bundles as b}<option value={b.id}>{b.name}{!b.active?' (archived)':''}</option>{/each}
-      </select></label>
-    {/if}
-    {#if bundle}
-      <div class="bundle-header"><p><strong>{bundle.name}</strong><br/>{bundle.contents_mode==='rotating'?'Rotating single origins':'Fixed contents'} · Quantity means {bundle.quantity_mode}</p><button onclick={archive} disabled={busy}>{bundle.active?'Archive bundle':'Restore bundle'}</button></div>
-      <InfoPopover label="Bundle matching help"><p class="hint">CSV names match exactly, ignoring case and outer spaces. Keep this name distinct from product names and import aliases. Bundle type and quantity meaning stay fixed; create a new bundle if those change.</p></InfoPopover>
-      {#if bundle.contents_mode==='rotating'}
-        <p class="hint">{bundle.schedule_start ? `Every ${bundle.schedule_interval} ${bundle.schedule_unit}, starting ${bundle.schedule_start}` : 'Calendar half-month schedule (legacy)'}</p>
-        <details><summary>Edit rotation schedule</summary><form onsubmit={(e)=>{e.preventDefault();saveSchedule();}}>
-          <label>Schedule start date<input type="date" bind:value={editStart} required disabled={busy}/></label>
-          <label>Schedule repeat every<input type="number" min="1" max="365" step="1" bind:value={editInterval} required disabled={busy}/></label>
-          <label>Schedule interval unit<select aria-label="Schedule interval unit" bind:value={editUnit} disabled={busy}><option value="days">Days</option><option value="weeks">Weeks</option><option value="months">Months</option></select></label>
-          <button disabled={busy}>Save schedule</button>
-        </form><p class="hint">Sets defaults for unsaved lineups. Saved dates and imported coffees stay unchanged.</p></details>
-        <div class="cycle-tabs" role="group" aria-label="Lineup cycle">
-          <button class:active={date===current} aria-pressed={date===current} onclick={()=>{window='current';resetSlots();}} disabled={busy}>Current · {planningWindows(bundle,today).current.from} – {planningWindows(bundle,today).current.to}</button>
-          <button class:active={date===next} aria-pressed={date===next} onclick={()=>{window='next';resetSlots();}} disabled={busy}>Next · {planningWindows(bundle,today).next.from} – {planningWindows(bundle,today).next.to}</button>
-        </div>
-        {#if lineups.length}<label>Saved lineup<select value={lineups.some(r=>r.cycle_start===date)?date:''} onchange={(e)=>{window=e.currentTarget.value;resetSlots();}} disabled={busy}>
-          <option value="" disabled>Select a saved lineup</option>{#each lineups as r}<option value={r.cycle_start!}>{historyLabel(r)}</option>{/each}
-        </select></label>{/if}
-        <div class="date-range"><label>Lineup start date<input type="date" bind:value={dateFrom} disabled={busy}/></label><label>Lineup end date<input type="date" bind:value={dateTo} disabled={busy}/></label></div>
-      {/if}
-      {#if imported}<p class="notice">{imported} imported bundle line(s) already use contents from this {bundle.contents_mode==='fixed'?'bundle':'cycle'}. Changes apply only to new imports; those orders keep their selected coffees.</p>{/if}
-      {#if !revision}<p>No contents saved yet. Imports for this {bundle.contents_mode==='fixed'?'bundle':'cycle'} are blocked until you save a complete lineup.</p>{/if}
-      <div class="lineup-toolbar">
-        <div><h4>{bundle.contents_mode === 'fixed' ? 'Pack contents' : 'Choose the lineup'}</h4>
-          <p>{bundle.quantity_mode === 'bags' ? `Quantity is the number of bags. Fill slots in order, starting with bag 1, up to ${slots.length} bags.` : 'Each pack contains every selection below, in the quantities shown.'}</p>
-        </div>
-        <label>Filter by bag size<select bind:value={sizeFilter} disabled={busy}><option value="all">All bag sizes</option>
-          {#each sizes as lbs}<option value={String(lbs)}>{formatPackageSize(lbs,$units)}</option>{/each}
-        </select></label>
-      </div>
-      <div class="slots">
-        {#each slots as slot,i}
-          <div class="slot">
-            <div class="slot-title"><strong>{bundle.quantity_mode === 'bags' ? `Bag ${i+1}` : `Coffee ${i+1}`}</strong><span>{bundle.quantity_mode === 'bags' ? `Included when CSV quantity is ${i+1} or more` : 'Included in every pack'}</span></div>
-            <ProductPicker products={filteredProducts} {groups} bind:value={slot.product_id} label={`Slot ${i+1}`} disabled={busy} disabledIds={filteredProducts.filter(p=>alreadySelected(p,i)).map(p=>p.id)}/>
-            {#if bundle.quantity_mode==='packs'}<label>Bags per pack<input type="number" min="1" max="1000" step="1" bind:value={slot.quantity} disabled={busy}/></label>{/if}
-            <button onclick={()=>slots=slots.filter((_,index)=>index!==i)} disabled={busy || slots.length===1} aria-label="Remove slot {i+1}">Remove</button>
-            {#if slot.product_id}
-              {@const selectedProduct = products.find(p => p.id === slot.product_id)}
-              {#if selectedProduct}<p class="selection-detail">{formatPackageSize(selectedProduct.lbs,$units)} coffee · {selectedProduct.packaging_mode === 'untracked' ? 'Untracked / bulk packaging' : selectedProduct.packaging_label ?? 'Packaging needs review'}<br/>{selectionHistory(selectedProduct)}</p>{/if}
-            {/if}
-            {#each retainedSelections(i) as retained}
-              <p class="notice retained">{retained.lines} imported source line(s) keep {retained.name} ({retained.bags} bag(s)) in this slot. This selection applies only to new imports.</p>
-            {/each}
-            {#if slot.product_id && recentUse(slot.product_id)}<p class="notice">{recentUse(slot.product_id)}</p>{/if}
-          </div>
-        {/each}
-      </div>
-      <div class="actions"><button onclick={()=>slots=[...slots,{product_id:'',quantity:1}]} disabled={busy || slots.length>=20}>Add slot</button><button onclick={save} disabled={busy || !bundle.active || slots.some(s=>!s.product_id)}>Save contents</button></div>
-      <InfoPopover label="Subscription quantities help"><p class="hint">Bag-count CSVs must contain one original line per subscription, not an aggregated total. Quantities above the slot count are flagged; they never wrap around.</p></InfoPopover>
-      <h4>Imported coffee history</h4>
-      {#if bundle.imported_usage?.length}
-        <div class="usage-table"><table><thead><tr><th>Coffee / product</th><th>Bags imported</th><th>Last production date</th></tr></thead>
-          <tbody>{#each bundle.imported_usage as usage}<tr><td>{usage.name}</td><td>{usage.bag_count}</td><td>{usage.last_production_date}</td></tr>{/each}</tbody>
-        </table></div>
-      {:else}<p>No bundle bags imported yet.</p>{/if}
-      {#if bundle.contents_mode === 'rotating'}
-        <h4>Past lineups</h4>
-        {#if !pastLineups.length}<p>No past lineups yet.</p>{:else}
-          <div class="usage-table"><table><thead><tr><th>Dates</th><th>Coffees (latest selection)</th><th>Imported source lines</th><th></th></tr></thead><tbody>
-            {#each pastLineups as r}<tr><td>{historyLabel(r)}</td><td><ol>{#each r.components as c}<li>{c.name} · {formatPackageSize(c.lbs,$units)}</li>{/each}</ol></td>
-              <td>{bundle.revisions.filter(other => other.cycle_start === r.cycle_start).reduce((n,other)=>n+other.imported_lines,0)}</td>
-              <td><button onclick={()=>{window=r.cycle_start!;resetSlots();}} disabled={busy}>View lineup</button></td></tr>{/each}
-          </tbody></table></div>
-        {/if}
-      {/if}
-      <details class="history"><summary>Saved revisions and imported selections</summary>
-      <InfoPopover label="Lineup history help"><p>Selections and imported usage, not shipment confirmation. Every save retains the prior revision. Imported counts exclude deleted imports.</p></InfoPopover>
-      {#if !bundle.revisions.length}<p>No saved lineups yet.</p>{/if}
-      {#each bundle.revisions as r}
-        <details class="history"><summary>{historyLabel(r)} · {r.imported_lines} imported line(s) · saved {new Date(r.created_at).toLocaleString()}</summary>
-          <ol>{#each r.components as c}<li>{c.name} · {formatPackageSize(c.lbs,$units)} × {c.quantity}</li>{/each}</ol>
-        </details>
+  <div class="layout">
+    <aside class="list" aria-label="Bundle list">
+      <div class="list-head"><h3>Bundles</h3><button class="primary" onclick={openNew} disabled={busy}>+ New bundle</button></div>
+      <p class="muted small">A bundle is any order line that splits into several coffees. Subscriptions and sampler packs both live here.</p>
+      {#each bundles as b (b.id)}
+        <button class="bundle-card" class:on={b.id===selected} aria-pressed={b.id===selected} onclick={()=>{selected=b.id;window='current';message='';resetSlots();}} disabled={busy}>
+          <b>{b.name}</b>
+          <span>{listSummary(b)}{!b.active?' · archived':''}</span>
+        </button>
+      {:else}
+        <p class="muted small">No bundles yet.</p>
       {/each}
-      </details>
-    {/if}
+    </aside>
+
+    <div class="detail">
+      {#if message}<p class="status" role="status">{message}</p>{/if}
+      {#if bundle}
+        <header class="detail-head">
+          <div>
+            <p class="kicker">Bundle{!bundle.active?' · archived':''}</p>
+            <h3>{bundle.name}</h3>
+            <p class="muted small">{summaryLine}</p>
+          </div>
+          <div class="head-actions">
+            <button onclick={openEdit} disabled={busy}>Edit bundle</button>
+            <button onclick={archive} disabled={busy}>{bundle.active?'Archive bundle':'Restore bundle'}</button>
+          </div>
+        </header>
+
+        {#if bundle.contents_mode==='rotating' && planning}
+          <div class="cycle-bar">
+            <div class="cycle-tabs" role="group" aria-label="Lineup cycle">
+              <button class:on={window==='current'} aria-pressed={window==='current'} onclick={()=>{window='current';resetSlots();}} disabled={busy}>Current · {span(planning.current.from,planning.current.to)}</button>
+              <button class:on={window==='next'} aria-pressed={window==='next'} onclick={()=>{window='next';resetSlots();}} disabled={busy}>Next · {span(planning.next.from,planning.next.to)}</button>
+            </div>
+            {#if lineups.length}<label class="inline">Saved lineup<select value={lineups.some(r=>r.cycle_start===date)?date:''} onchange={(e)=>{window=e.currentTarget.value;resetSlots();}} disabled={busy}>
+              <option value="" disabled>Choose…</option>{#each lineups as r}<option value={r.cycle_start!}>{historyLabel(r)}</option>{/each}
+            </select></label>{/if}
+          </div>
+          {#if viewingSaved}<p class="note">Viewing the saved lineup for {span(dateFrom,dateTo)}. <button class="link" onclick={()=>{window='current';resetSlots();}}>Back to current</button></p>{/if}
+          <p class="muted small">{slots.every(s=>s.product_id) ? 'Edit any slot any time. Orders already imported keep the coffee they were assigned.' : 'Empty slots show up as unmatched when orders import.'} You can plan one cycle ahead, no further.</p>
+          <details class="adjust" bind:open={adjustDates}>
+            <summary>Adjust dates for this lineup · {span(dateFrom,dateTo)}</summary>
+            <div class="date-range"><label>Lineup start date<input type="date" bind:value={dateFrom} disabled={busy}/></label><label>Lineup end date<input type="date" bind:value={dateTo} disabled={busy}/></label></div>
+            <p class="muted small">Dates follow the production date and can't overlap another lineup. Saving keeps earlier imports as they were.</p>
+          </details>
+        {:else}
+          <p class="note">Fixed contents. Every order gets these coffees until you change them. Orders already imported keep what they were assigned.</p>
+        {/if}
+
+        {#if imported}<p class="note">{imported} imported order line{imported===1?'':'s'} already use this {bundle.contents_mode==='fixed'?'bundle':'lineup'}. Changes apply to new imports only.</p>{/if}
+        {#if !revision}<p class="muted small">No contents saved yet. Imports for this {bundle.contents_mode==='fixed'?'bundle':'cycle'} are blocked until you save a complete lineup.</p>{/if}
+
+        <div class="lineup-head">
+          <h4>{bundle.contents_mode === 'fixed' ? 'Pack contents' : 'Lineup'}</h4>
+          <label class="inline">Filter by bag size<select bind:value={sizeFilter} disabled={busy}><option value="all">All bag sizes</option>
+            {#each sizes as lbs}<option value={String(lbs)}>{formatPackageSize(lbs,$units)}</option>{/each}
+          </select></label>
+        </div>
+        <div class="slots">
+          {#each slots as slot,i}
+            {@const retained = retainedSelections(i)}
+            {@const recent = slot.product_id ? recentUse(slot.product_id) : ''}
+            <div class="slot" class:empty={!slot.product_id}>
+              <div class="slot-head"><b>Slot {i+1}</b><span class="tag">{scopeOf(i)}</span>
+                <button class="icon" onclick={()=>slots=slots.filter((_,index)=>index!==i)} disabled={busy || slots.length===1} aria-label="Remove slot {i+1}" title="Remove slot">×</button></div>
+              <ProductPicker products={filteredProducts} {groups} bind:value={slot.product_id} label={`Slot ${i+1}`} hideLabel disabled={busy} disabledIds={filteredProducts.filter(p=>alreadySelected(p,i)).map(p=>p.id)}/>
+              {#if bundle.quantity_mode==='packs'}<label class="inline">Bags per pack<input type="number" min="1" max="1000" step="1" bind:value={slot.quantity} disabled={busy}/></label>{/if}
+              {#if slot.product_id}
+                <p class="slot-meta">{lastUsed(slot.product_id)}{#if recent}<span class="tag warn" title={recent}>Recent</span>{/if}</p>
+                <button class="link" onclick={()=>slot.product_id=''} disabled={busy}>Clear slot</button>
+              {:else}
+                <p class="slot-meta warn-text">Flags on import until filled</p>
+              {/if}
+              {#each retained as r}<p class="changed">Changed. {r.lines} imported order{r.lines===1?'':'s'} keep {r.name} ({r.bags} bag{r.bags===1?'':'s'}).</p>{/each}
+            </div>
+          {/each}
+        </div>
+        <div class="actions">
+          <button class="dashed" onclick={()=>slots=[...slots,{product_id:'',quantity:1}]} disabled={busy || slots.length>=20}>+ Add slot</button>
+          <button class="primary" onclick={save} disabled={busy || !bundle.active || slots.some(s=>!s.product_id)}>Save contents</button>
+        </div>
+        {#if bundle.quantity_mode==='bags'}<p class="muted small">Order quantity is the number of bags: qty 2 fills slots 1 and 2. Each order needs its own CSV line. Quantities above the slot count are flagged, never wrapped.</p>{:else}<p class="muted small">Every pack gets all {slots.length} slots. Order quantity multiplies each one.</p>{/if}
+
+        {#if bundle.contents_mode === 'rotating'}
+          <h4>Past lineups</h4>
+          {#if !pastLineups.length}<p class="muted small">No past lineups yet. Each lineup lands here when its window ends.</p>{:else}
+            <div class="past">
+              {#each pastLineups as r}
+                <div class="past-row">
+                  <div><b>{historyLabel(r)}</b><span class="tag">Past</span></div>
+                  <ol>{#each r.components as c}<li>{c.name}</li>{/each}</ol>
+                  <div class="past-side"><span class="muted small">{bundle.revisions.filter(o=>o.cycle_start===r.cycle_start).reduce((n,o)=>n+o.imported_lines,0)} imported lines</span>
+                    <button class="link" onclick={()=>{window=r.cycle_start!;resetSlots();}} disabled={busy}>View lineup</button></div>
+                </div>
+              {/each}
+            </div>
+          {/if}
+        {/if}
+
+        <details class="more"><summary>Imported coffee history</summary>
+          {#if bundle.imported_usage?.length}
+            <div class="table"><table><thead><tr><th>Coffee / product</th><th>Bags imported</th><th>Last production date</th></tr></thead>
+              <tbody>{#each bundle.imported_usage as usage}<tr><td>{usage.name}</td><td>{usage.bag_count}</td><td>{usage.last_production_date}</td></tr>{/each}</tbody>
+            </table></div>
+          {:else}<p class="muted small">No bundle bags imported yet.</p>{/if}
+        </details>
+        <details class="more"><summary>Saved revisions</summary>
+          <p class="muted small">Every save keeps the one before it. Counts are imported order lines, not shipment confirmation.</p>
+          {#if !bundle.revisions.length}<p class="muted small">No saved lineups yet.</p>{/if}
+          {#each bundle.revisions as r}
+            <details class="rev"><summary>{historyLabel(r)} · {r.imported_lines} imported line(s) · saved {new Date(r.created_at).toLocaleString()}</summary>
+              <ol>{#each r.components as c}<li>{c.name} · {formatPackageSize(c.lbs,$units)} × {c.quantity}</li>{/each}</ol>
+            </details>
+          {/each}
+        </details>
+      {:else if !bundles.length}
+        <div class="empty-state"><p>No bundles yet. Create one for each subscription or sampler line that comes in on your orders.</p><button class="primary" onclick={openNew}>+ New bundle</button></div>
+      {/if}
+    </div>
+  </div>
+  {/if}
+
+  {#if editor}
+    <div class="scrim" role="presentation" onclick={(e)=>{ if(e.target===e.currentTarget) editor=null; }}>
+      <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="bundle-editor-title">
+        <div class="dialog-head"><h3 id="bundle-editor-title">{editor==='new'?'New bundle':'Edit bundle'}</h3><button class="icon" aria-label="Close" onclick={()=>editor=null}>×</button></div>
+        <form class="dialog-body" onsubmit={(e)=>{e.preventDefault();submitEditor();}}>
+          {#if error}<p class="alert" role="alert">{error}</p>{/if}
+          <label>Name (must match the order line)<input required maxlength="200" bind:value={draft.name} placeholder="Exactly as it appears on the order" /></label>
+          <fieldset><legend>Contents</legend>
+            {#if editor==='new'}
+              <div class="seg"><button type="button" aria-pressed={draft.mode==='rotating'} onclick={()=>draft.mode='rotating'}>Rotating</button><button type="button" aria-pressed={draft.mode==='fixed'} onclick={()=>draft.mode='fixed'}>Fixed</button></div>
+            {:else}<p class="muted small">{draft.mode==='rotating'?'Rotating':'Fixed'}. Create a new bundle to change this.</p>{/if}
+          </fieldset>
+          {#if draft.mode==='rotating'}
+            <fieldset><legend>How long does each cycle last?</legend>
+              <div class="chips">{#each CADENCES as c}<button type="button" aria-pressed={draft.cadence===c.key} onclick={()=>draft.cadence=c.key}>{c.label}</button>{/each}</div>
+              {#if editor==='edit' && bundle && !cadenceOf(bundle)}<p class="muted small">Now: {cadenceLabel(bundle)}. Pick one to change it.</p>{/if}
+            </fieldset>
+            <label>First cycle starts<input type="date" required bind:value={draft.start} disabled={editor==='edit' && !draft.cadence} /></label>
+          {/if}
+          <fieldset><legend>Order qty means</legend>
+            {#if editor==='new'}
+              <div class="seg"><button type="button" aria-pressed={draft.qty==='bags'} onclick={()=>draft.qty='bags'}>Bags</button><button type="button" aria-pressed={draft.qty==='packs'} onclick={()=>draft.qty='packs'}>Packs</button></div>
+              <p class="muted small">{draft.qty==='bags'?'Qty 2 fills slots 1 and 2.':'Every pack gets every slot.'}</p>
+            {:else}<p class="muted small">{draft.qty==='bags'?'Bags':'Packs'}. Create a new bundle to change this.</p>{/if}
+          </fieldset>
+          {#if editor==='edit'}<p class="muted small">Saved lineups and imported orders keep their dates and coffees. New cycles follow these settings.</p>{/if}
+          <div class="dialog-foot"><button type="button" onclick={()=>editor=null}>Cancel</button><button class="primary" disabled={busy || !draftReady}>{editor==='new'?'Create bundle':'Save changes'}</button></div>
+        </form>
+      </div>
+    </div>
   {/if}
 </section>
 
 <style>
-  .date-range {display:flex;flex-wrap:wrap;gap:12px;margin:16px 0;}
-  .usage-table {overflow-x:auto;} table {width:100%;border-collapse:collapse;font-size:12px;} th,td {text-align:left;padding:8px;border-bottom:1px solid var(--border);}
-  .bundles {color:var(--text);line-height:1.5;} p {font-size:13px;} .hint {color:var(--text-muted);}
-  label {display:flex;flex-direction:column;gap:6px;font-size:12px;min-width:0;}
-  input,select,button {font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--border);padding:10px;min-height:40px;max-width:100%;border-radius:0;}
-  button {cursor:pointer;} button:hover:not(:disabled),button.active {border-color:var(--accent);color:var(--accent);} button:disabled {opacity:.5;cursor:not-allowed;}
-  form,.slots {display:grid;gap:12px;margin:16px 0;} form {grid-template-columns:repeat(2,minmax(0,1fr));align-items:end;}
-  .slot {display:grid;grid-template-columns:minmax(0,1fr);align-items:end;gap:10px;border:1px solid var(--border);padding:16px;background:var(--bg-raised);}
-  .slots {grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));}
-  .slot-title {display:flex;flex-direction:column;gap:4px;} .slot-title span,.selection-detail {font-size:12px;color:var(--text-muted);}
-  .lineup-toolbar {display:flex;align-items:end;justify-content:space-between;gap:16px;flex-wrap:wrap;} .lineup-toolbar h4 {margin-bottom:4px;}
-  .slot p {grid-column:1/-1;margin:0;} .slot input {width:100px;}
-  .cycle-tabs,.actions,.bundle-header {display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:16px 0;} .bundle-header {justify-content:space-between;}
-  .notice {border-left:3px solid var(--accent);padding:8px 12px;background:var(--bg-sunken);}
-  .error {color:var(--danger);} .history,.create {border:1px solid var(--border);padding:12px;margin:10px 0;} summary {cursor:pointer;}
-  @media(max-width:600px) {form,.slot {grid-template-columns:minmax(0,1fr);} button {min-height:44px;}}
+  .bundles { color: var(--text); line-height: 1.5; font-size: 13px; }
+  .layout { display: grid; grid-template-columns: minmax(200px, 260px) minmax(0, 1fr); gap: 24px; align-items: start; }
+  @media (max-width: 760px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+  h3 { margin: 0; font-size: 16px; } h4 { margin: 20px 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; }
+  p { margin: 0; } .muted { color: var(--text-muted); } .small { font-size: 12px; }
+  .kicker { font-size: 10px; text-transform: uppercase; letter-spacing: .12em; color: var(--text-muted); margin-bottom: 4px; }
+  button, input, select { font: inherit; font-size: 13px; color: var(--text); background: var(--bg-raised); border: 1px solid var(--border); border-radius: 0; padding: 8px 12px; min-height: 40px; max-width: 100%; }
+  button { cursor: pointer; } button:hover:not(:disabled) { border-color: var(--text); } button:disabled { opacity: .5; cursor: not-allowed; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
+  button.primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+  button.dashed { border-style: dashed; border-color: var(--text-muted); background: none; }
+  button.link { border: 0; background: none; padding: 0; min-height: 0; color: var(--accent); text-decoration: underline; font-size: 12px; justify-self: start; }
+  button.icon { border: 0; background: none; min-height: 32px; width: 32px; padding: 0; font-size: 16px; color: var(--text-muted); }
+  label { display: flex; flex-direction: column; gap: 5px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--text-muted); min-width: 0; }
+  label input, label select { text-transform: none; letter-spacing: 0; color: var(--text); }
+  label.inline { flex-direction: row; align-items: center; gap: 8px; }
+
+  .list { display: flex; flex-direction: column; gap: 8px; }
+  .list-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .bundle-card { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 12px 14px; background: none; }
+  .bundle-card span { font-size: 11px; color: var(--text-muted); }
+  .bundle-card.on { border: 2px solid var(--text); background: var(--bg-raised); padding: 11px 13px; }
+
+  .detail { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .detail-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; padding-bottom: 12px; border-bottom: 2px solid var(--text); }
+  .head-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .status { padding: 8px 12px; border: 1px solid var(--border); background: var(--bg-sunken); font-size: 12px; }
+  .alert { display: flex; gap: 12px; align-items: center; padding: 8px 12px; border: 1px solid var(--danger); color: var(--danger); background: var(--danger-bg); font-size: 12px; }
+  .note { padding: 8px 12px; background: var(--bg-sunken); font-size: 12px; }
+
+  .cycle-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .cycle-tabs { display: flex; border: 1px solid var(--text); }
+  .cycle-tabs button { border: 0; background: var(--bg-raised); min-height: 40px; }
+  .cycle-tabs button + button { border-left: 1px solid var(--text); }
+  .cycle-tabs button.on { background: var(--text); color: var(--bg); }
+  .adjust { border: 1px solid var(--border); padding: 8px 12px; font-size: 12px; } .adjust summary { cursor: pointer; }
+  .date-range { display: flex; flex-wrap: wrap; gap: 12px; margin: 10px 0 8px; }
+
+  .lineup-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .lineup-head h4 { margin: 8px 0 0; }
+  .slots { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); }
+  .slot { display: grid; gap: 8px; align-content: start; padding: 12px; border: 1px solid var(--border); background: var(--bg-raised); }
+  .slot.empty { border-style: dashed; }
+  .slot-head { display: flex; align-items: center; gap: 8px; } .slot-head .icon { margin-left: auto; }
+  .tag { display: inline-block; padding: 2px 6px; border: 1px solid var(--border); font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted); }
+  .tag.warn { border-color: var(--accent); color: var(--accent); margin-left: 8px; }
+  .slot-meta { font-size: 11px; color: var(--text-muted); } .warn-text { color: var(--danger); }
+  .changed { font-size: 11px; padding: 6px 8px; background: var(--bg-sunken); }
+  .slot input[type=number] { width: 90px; }
+  .actions { display: flex; gap: 10px; flex-wrap: wrap; }
+
+  .past { border: 1px solid var(--border); background: var(--bg-raised); }
+  .past-row { display: grid; grid-template-columns: 170px minmax(0, 1fr) auto; gap: 12px; padding: 10px 12px; border-bottom: 1px solid var(--border); align-items: start; font-size: 12px; }
+  .past-row:last-child { border-bottom: 0; }
+  .past-row .tag { margin-left: 8px; } .past-row ol { margin: 0; padding-left: 18px; }
+  .past-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+  @media (max-width: 600px) { .past-row { grid-template-columns: minmax(0, 1fr); } .past-side { align-items: flex-start; } }
+  .more { border-top: 1px solid var(--border); padding-top: 10px; } .more summary, .rev summary { cursor: pointer; font-size: 12px; }
+  .rev { margin: 6px 0; font-size: 12px; } .rev ol { margin: 4px 0; }
+  .table { overflow-x: auto; } table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 8px; } th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+  .empty-state { display: flex; flex-direction: column; gap: 12px; align-items: flex-start; padding: 24px; border: 1px dashed var(--border); }
+
+  .scrim { position: fixed; inset: 0; z-index: 900; background: rgba(0,0,0,.5); display: grid; place-items: center; padding: 16px; }
+  .dialog { width: min(520px, 100%); max-height: calc(100vh - 32px); overflow-y: auto; background: var(--bg-raised); border: 1px solid var(--text); }
+  .dialog-head { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--border); }
+  .dialog-body { display: flex; flex-direction: column; gap: 16px; padding: 16px; }
+  fieldset { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
+  legend { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--text-muted); padding: 0; margin-bottom: 6px; }
+  .seg { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--text); }
+  .seg button { border: 0; } .seg button + button { border-left: 1px solid var(--text); }
+  .seg button[aria-pressed='true'], .chips button[aria-pressed='true'] { background: var(--text); color: var(--bg); }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; } .chips button { border-color: var(--text); }
+  .dialog-foot { display: flex; justify-content: flex-end; gap: 8px; padding-top: 12px; border-top: 1px solid var(--border); }
 </style>
