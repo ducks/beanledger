@@ -541,3 +541,25 @@ Product dropdowns float above scrolling dialogs and retain size/packaging detail
 Search continues to match product names, roast groups, packaging, and bag sizes.
 Sign-in, sign-out, invitations, and email verification refresh the shared account
 state immediately. This update requires no additional database migration.
+
+
+### Dynamic batches and packaging forecasts
+
+Batch sizes can be fixed or dynamic (minimum/maximum green weight). Dynamic
+batches split demand evenly using the fewest batches that fit a legal rounded
+weight. Rounding applies to both limits: a maximum of 10.5 lb with a 1 lb
+increment permits at most 10 lb per batch. Ranges with no legal rounded weight
+are rejected, including when changing the roastery-wide rounding increment.
+Post-roast blend scale-up is shown on the plan and carried into blended leftovers.
+Existing batch sizes remain fixed. Startup migrations 023 and 024 add the batch
+settings and per-roastery low-stock threshold.
+
+Packaging forecasts estimate weeks remaining from completed usage over up to
+8 weeks. Positive stock with no usage history has no forecast; zero or negative
+projected stock always reports zero weeks and warns, even without history.
+Forecasts are estimates, not supplier lead-time guarantees.
+
+Bundles have Active/Archived views. Unused bundles can be deleted; bundles with
+retained import lines must be archived to preserve orders. Archived source bundles
+are identified on the roast plan. Deleting import history can make a bundle
+eligible for deletion again.

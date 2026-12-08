@@ -4,7 +4,7 @@ import { withTransaction } from '$lib/db';
 import { newId } from '$lib/server/ids';
 import { loadBundles } from '$lib/server/bundles';
 import { cycleStart, nextCycle, cycleLabel, scheduledWindow, type BundleComponent } from '$lib/bundles';
-import { handle, readBody, requireString, requireDate, requireId, requireEnum, requireNumber, optionalBoolean, ValidationError } from '$lib/server/validate';
+import { handle, readBody, requireString, requireDate, requireId, requireEnum, requireNumber, optionalBoolean, paramId, ValidationError } from '$lib/server/validate';
 
 export const GET: RequestHandler = async ({ locals }) => {
   if (!locals.tenant) return json({ error: 'Unauthorized' }, { status: 401 });
@@ -106,3 +106,26 @@ function readSchedule(body:Record<string,unknown>, mode:string): [string|null,nu
   if(mode!=='rotating') throw new ValidationError('Only rotating bundles have a schedule.');
   return [requireDate(body,'schedule_start'),requireNumber(body,'schedule_interval',{integer:true,min:1,max:365}),requireEnum(body,'schedule_unit',['days','weeks','months'])];
 }
+
+/**
+ * Delete a bundle and its saved lineups. Only allowed while no order line has
+ * ever been imported through it: those lines carry roast history, so a bundle
+ * that has been used is archived instead.
+ */
+export const DELETE: RequestHandler = async ({ url, locals }) => {
+  if (!locals.tenant) return json({ error: 'Unauthorized' }, { status: 401 });
+  const tenantId = locals.tenant.id;
+  return handle('Delete bundle', async () => {
+    const id = paramId(url.searchParams.get('id'), 'id');
+    return withTransaction(async client => {
+      const found = await client.query('SELECT id FROM bundles WHERE id=$1 AND tenant_id=$2 FOR UPDATE', [id, tenantId]);
+      if (!found.rows.length) return json({ error: 'Bundle not found' }, { status: 404 });
+      const used = await client.query<{ n: number }>('SELECT count(*)::int AS n FROM bundle_import_lines WHERE bundle_id=$1 AND tenant_id=$2', [id, tenantId]);
+      if (used.rows[0].n > 0) {
+        return json({ error: "This bundle is on past roast days, so it can't be deleted. Archive it instead.", imported_lines: used.rows[0].n }, { status: 409 });
+      }
+      await client.query('DELETE FROM bundles WHERE id=$1 AND tenant_id=$2', [id, tenantId]);
+      return json({ success: true });
+    });
+  });
+};

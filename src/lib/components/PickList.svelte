@@ -15,7 +15,7 @@
   const list = $derived(buildPickList(orders,products,groups));
   const batches = $derived([...batchesNeeded].sort(roastGroupOrder));
   const totalRoasts = $derived(batches.reduce((n,g)=>n+g.calc.batchesUp,0));
-  const totalGreen = $derived(batches.reduce((n,g)=>n+g.calc.batchesUp*g.calc.batchWeight,0));
+  const totalGreen = $derived(batches.reduce((n,g)=>n+g.calc.greenRoasted,0));
   const categories = [{type:'blend',label:'Blends'},{type:'single_origin',label:'Single origins'}] as const;
   function handleBackdropClick(e:MouseEvent) {if(e.target === e.currentTarget) onClose();}
   function componentNote(c:ComponentCalc, groupLoss:number) {
@@ -47,18 +47,19 @@
         {#each categories as category}
           {@const rows = batches.filter(g=>g.type===category.type)}
           {#if rows.length}
-            <h4 class="category-heading"><span>{category.label}</span><span>{rows.reduce((n,g)=>n+g.calc.batchesUp,0)} batches · {formatWeight(rows.reduce((n,g)=>n+g.calc.batchesUp*g.calc.batchWeight,0),units)}</span></h4>
+            <h4 class="category-heading"><span>{category.label}</span><span>{rows.reduce((n,g)=>n+g.calc.batchesUp,0)} batches · {formatWeight(rows.reduce((n,g)=>n+g.calc.greenRoasted,0),units)}</span></h4>
             {#each rows as group}
               {#if group.calc.blendMethod === 'post'}
                 {@const comps = group.calc.components}
                 <div class="post-blend" data-group={group.label}>
-                  <div class="post-blend-head"><strong>{group.label}</strong><span class="method-tag">Post-roast</span><span class="post-blend-total">{formatWeight(group.calc.neededRoasted,units)} to blend</span><div class="batch-amount"><b>{group.calc.batchesUp}</b><span>× {formatWeight(group.calc.batchWeight,units)}</span></div></div>
+                  <div class="post-blend-head"><strong>{group.label}</strong><span class="method-tag">Post-roast</span><span class="post-blend-total">{formatWeight(group.calc.neededRoasted,units)} to blend{#if group.calc.scaledUpBy > 0} · scaled up {formatWeight(group.calc.scaledUpBy,units)}{/if}</span><div class="batch-amount"><b>{group.calc.batchesUp}</b><span>{group.calc.sizing === 'dynamic' ? `batches · ${formatWeight(group.calc.greenRoasted,units)}` : `× ${formatWeight(group.calc.batchWeight,units)}`}</span></div></div>
+                  {#if group.calc.scaledUpBy > 0}<p class="scale-note">A component was under the smallest batch, so the whole blend scaled up. The extra {formatWeight(group.calc.scaledUpBy,units)} is ready-to-bag leftover.</p>{/if}
                   <div class="branch-row branch-labels" aria-hidden="true"><span></span><span>Component</span><span>Batches</span></div>
                   {#each comps as c, i}
                     <div class="branch-row">
                       <span class="branch" aria-hidden="true">{i === comps.length - 1 ? '└─' : '├─'}</span>
                       <div class="branch-name"><span class="checkbox" aria-hidden="true"></span><div>{c.name} <span class="muted">{c.pct}%</span><small>{componentNote(c, group.calc.roastLossPct)}</small></div></div>
-                      <span class="branch-batches">{#if c.batchesUp > 0}{c.batchesUp} × {formatWeight(group.calc.batchWeight,units)}{:else}<span class="muted">From leftover</span>{/if}</span>
+                      <span class="branch-batches">{#if c.batchesUp > 0}{c.batchesUp} × {formatWeight(c.batchSize,units)}{:else}<span class="muted">From leftover</span>{/if}</span>
                     </div>
                   {/each}
                   <div class="blend-step">
@@ -146,6 +147,7 @@
   .post-blend {border:2px solid var(--text);border-radius:0;margin-bottom:7px;break-inside:avoid;font-size:12px;}
   .post-blend-head {display:flex;align-items:center;gap:12px;padding:10px 12px;background:var(--bg-sunken);border-bottom:1px solid var(--border);font-size:14px;flex-wrap:wrap;}
   .post-blend-head .method-tag {color:var(--accent);} .post-blend-total {font-size:12px;color:var(--text-muted);margin-right:auto;}
+  .scale-note {margin:0;padding:6px 12px;font-size:11px;color:var(--text-muted);border-bottom:1px solid var(--border);}
   .branch-row {display:grid;grid-template-columns:28px minmax(0,1fr) 130px;gap:8px;align-items:center;padding:7px 12px;}
   .branch-labels {padding-bottom:0;font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--text-muted);} .branch-labels span:last-child {text-align:right;}
   .branch,.muted {color:var(--text-muted);} .branch-name {display:flex;align-items:center;gap:10px;min-width:0;} .branch-name small {display:block;font-size:12px;color:var(--text-muted);}

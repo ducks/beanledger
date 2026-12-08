@@ -1,7 +1,8 @@
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { query } from '$lib/db';
-import { handle, paramDate } from '$lib/server/validate';
+import { handle, paramDate, readBody, requireNumber } from '$lib/server/validate';
+import { packagingRunout, DEFAULT_LOW_STOCK_WEEKS, RUNOUT_WINDOW_WEEKS } from '$lib/packaging-runout';
 import type { PackagingType, UntrackedPackagingRequirement } from '$lib/types';
 
 type PackagingRow = Omit<
@@ -87,6 +88,20 @@ export const GET: RequestHandler = async ({ url, locals }) => {
         AND ($3::date IS NULL OR o.production_date <= $3) AND pd.status IS DISTINCT FROM 'completed'
         AND p.packaging_type_id IS NULL AND p.packaging_mode <> 'untracked'
       GROUP BY p.size_grams ORDER BY p.size_grams`, params) : { rows: [] };
+    // Runout: bags filled on completed days over the last 8 weeks, from the
+    // viewer's today. A newer account averages over the history it has.
+    const today = paramDate(url.searchParams.get('today') ?? new Date().toISOString().slice(0, 10), 'today');
+    const pace = await query<{ packaging_type_id: string; filled: number; first_date: string | null }>(`
+      SELECT pu.packaging_type_id, SUM(pu.filled_count)::integer AS filled,
+        MIN(MIN(pu.production_date)) OVER ()::text AS first_date
+      FROM packaging_usage pu
+      JOIN production_days pd ON pd.tenant_id = pu.tenant_id AND pd.production_date = pu.production_date AND pd.status = 'completed'
+      WHERE pu.tenant_id = $1 AND pu.production_date > $2::date - ($3::int * 7) AND pu.production_date <= $2::date
+      GROUP BY pu.packaging_type_id`, [tenantId, today, RUNOUT_WINDOW_WEEKS]);
+    const filledByType = new Map(pace.rows.map(r => [r.packaging_type_id, Number(r.filled)]));
+    const firstDate = pace.rows[0]?.first_date ?? null;
+    const weeksCovered = firstDate ? (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${firstDate}T00:00:00Z`)) / 604800000 + 1 / 7 : RUNOUT_WINDOW_WEEKS;
+    const settings = await query<{ low_stock_weeks: number }>('SELECT low_stock_weeks FROM tenants WHERE id = $1', [tenantId]);
     const day = date ? await query<{status:string}>('SELECT status FROM production_days WHERE tenant_id = $1 AND production_date = $2', [tenantId, date]) : null;
     const status = date ? day?.rows[0]?.status ?? null : includeOrders ? 'range' : null;
     return json({
@@ -94,8 +109,10 @@ export const GET: RequestHandler = async ({ url, locals }) => {
         const item = normalize(row);
         // Committed counts have already been deducted from current stock.
         item.projected_remaining = item.on_hand_count - (Number(row.required_count) - Number(row.filled_count ?? 0));
-        return item;
+        return { ...item, ...packagingRunout(item.projected_remaining, filledByType.get(item.id) ?? 0, weeksCovered, today) };
       }),
+      low_stock_weeks: Number(settings.rows[0]?.low_stock_weeks ?? DEFAULT_LOW_STOCK_WEEKS),
+      today,
       untracked: untracked.rows.map(row => ({size_grams:Number(row.size_grams), required_count:Number(row.required_count)})),
       day_status: status
     });
@@ -167,4 +184,16 @@ export const DELETE: RequestHandler = async ({ url, locals }) => {
   );
   if (!result.rows[0]) return json({ error: 'Packaging type not found' }, { status: 404 });
   return json({ success: true });
+};
+
+/** Set how many weeks of stock left turns a bag red. */
+export const PATCH: RequestHandler = async ({ request, locals }) => {
+  if (!locals.tenant) return json({ error: 'Unauthorized' }, { status: 401 });
+  const tenantId = locals.tenant.id;
+  return handle('Save low stock warning', async () => {
+    const body = await readBody(request);
+    const weeks = requireNumber(body, 'low_stock_weeks', { min: 0, max: 52 });
+    await query('UPDATE tenants SET low_stock_weeks = $2 WHERE id = $1', [tenantId, weeks]);
+    return json({ low_stock_weeks: weeks });
+  });
 };

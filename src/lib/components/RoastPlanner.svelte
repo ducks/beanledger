@@ -2,7 +2,7 @@
   import './workspace-actions.css';
   import { onMount } from 'svelte';
   import type { RoastGroup, Product, Order, BatchOverride } from '$lib/types';
-  import { calcGroup, formatPackageSize, formatWeight, parseWeight, toUnits, unitLabel } from '$lib/calc';
+  import { batchSizeMap, calcGroup, type BatchSize, formatPackageSize, formatWeight, parseWeight, toUnits, unitLabel } from '$lib/calc';
   import { units } from '$lib/stores/units';
   import { componentLeftovers, leftoverKey } from '$lib/blends';
   import CsvImport from './CsvImport.svelte';
@@ -25,7 +25,7 @@
   let products = $state<Product[]>([]);
   let orders = $state<Order[]>([]);
   let leftovers = $state<Record<string, number>>({});
-  let batchOverrides = $state<Record<string, number>>({});
+  let batchOverrides = $state<Record<string, BatchSize>>({});
   let selectedProductId = $state('');
   let qty = $state(1);
 
@@ -142,7 +142,7 @@
   async function loadBatchOverrides() {
     const res = await fetch('/api/batch-overrides');
     const overrides: BatchOverride[] = await res.json();
-    batchOverrides = overrides.reduce((acc, o) => ({ ...acc, [o.batch_type]: o.weight_lbs }), {});
+    batchOverrides = batchSizeMap(overrides);
   }
 
   const activeProducts = $derived(
@@ -172,6 +172,18 @@
   // A post-roast blend covered entirely by component leftovers roasts nothing
   // but still needs blending, so it stays on the pick list.
   const roastNeeded = $derived(plan.filter((g) => g.calc.needed > 0 || (g.calc.blendMethod === 'post' && g.calc.neededRoasted > 0)));
+
+  // Order lines from bundles archived after import. They still roast, but
+  // the roaster should know the bundle is no longer active.
+  const archivedBundleLines = $derived.by(() => {
+    const byBundle = new Map<string, number>();
+    for (const o of orders) {
+      if (!o.bundle_archived) continue;
+      const name = o.bundle_snapshot?.name ?? 'Archived bundle';
+      byBundle.set(name, (byBundle.get(name) ?? 0) + 1);
+    }
+    return [...byBundle].map(([name, count]) => ({ name, count }));
+  });
 
   const ordersByGroup = $derived(
     groups.reduce((acc, group) => {
@@ -307,6 +319,13 @@
     </div>
   </div>
 
+  {#if archivedBundleLines.length}
+    <div class="archived-flag" role="status">
+      <span class="flag-tag">Archived bundle</span>
+      <span>{archivedBundleLines.reduce((n, b) => n + b.count, 0)} order line{archivedBundleLines.reduce((n, b) => n + b.count, 0) === 1 ? '' : 's'} on this roast day came from {archivedBundleLines.map((b) => b.name).join(', ')}, which {archivedBundleLines.length === 1 ? 'is' : 'are'} archived. Expand a flagged coffee to review them.</span>
+    </div>
+  {/if}
+
   <CsvImport productionDate={productionDate} onImportComplete={loadData} />
   <ImportHistory bind:this={importHistory} productionDate={productionDate} onDelete={loadData} />
 
@@ -339,6 +358,7 @@
                 <button class="group-toggle" aria-expanded={expandedGroups.has(group.id)} aria-controls="details-{group.id}" onclick={() => toggleGroup(group.id)}>
                   <span aria-hidden="true">{expandedGroups.has(group.id) ? '▾' : '▸'}</span> {group.label}
                   <small>{entries.length} order{entries.length === 1 ? '' : 's'}</small>
+                  {#if entries.some((e) => e.order.bundle_archived)}<span class="flag-tag outline">Archived bundle</span>{/if}
                 </button>
               {:else}{group.label}<small>No orders</small>{/if}
             </th>
@@ -374,7 +394,7 @@
         <tbody role="rowgroup" id="details-{group.id}" hidden={!expandedGroups.has(group.id)}>
           {#each entries as { order, product } (order.id)}
             <tr role="row" class="order-row">
-              <th role="rowheader" scope="row">{product.name} <small>×{order.qty}{!order.import_batch_id?.trim() ? ' · Manual' : ''}</small></th>
+              <th role="rowheader" scope="row">{product.name} <small>×{order.qty}{!order.import_batch_id?.trim() ? ' · Manual' : ''}</small>{#if order.bundle_archived}<span class="flag-tag outline">Archived bundle · {order.bundle_snapshot?.name}</span>{/if}</th>
               <td role="cell"><span class="mobile-label" aria-hidden="true">Order total</span>{formatWeight(product.lbs * order.qty, $units)}</td>
               <td role="cell" colspan="4"><button class="remove-order" onclick={() => deleteOrder(order.id)} aria-label="Remove {product.name} from production day">Remove</button></td>
             </tr>
@@ -479,6 +499,9 @@
 {/if}
 
 <style>
+  .archived-flag { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 0 0 16px; padding: 10px 14px; border: 1px solid var(--flag); border-left-width: 4px; background: var(--bg-raised); font-size: 12px; }
+  .flag-tag { display: inline-block; padding: 2px 8px; background: var(--flag); color: var(--bg); font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; }
+  .flag-tag.outline { background: none; color: var(--flag); border: 1px solid currentColor; margin-left: 8px; }
   .planner {
     max-width: 1200px;
     margin: 0 auto;

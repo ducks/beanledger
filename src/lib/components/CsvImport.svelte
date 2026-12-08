@@ -10,7 +10,7 @@
   import { skuToGroupLabel, parseLbsFromSkuName } from '$lib/csv';
   import type { RoastGroup, BatchOverride, Product, CsvFormat } from '$lib/types';
   import { units } from '$lib/stores/units';
-  import { formatWeight, parseWeight, toUnits, unitLabel } from '$lib/calc';
+  import { batchSizeLabel, formatWeight, parseWeight, toUnits, unitLabel } from '$lib/calc';
 
   let {
     productionDate,
@@ -617,11 +617,11 @@
                         </div>
                         <div class="form-row">
                           <label>
-                            Batch Type:
+                            Batch size:
                             <select bind:value={formData.newGroupBatchType} class="select-input">
                               {#each batchTypes as batchType}
                                 <option value={batchType.batch_type}>
-                                  {batchType.batch_type} ({formatWeight(batchType.weight_lbs, $units)})
+                                  {batchSizeLabel(batchType, $units)}
                                 </option>
                               {/each}
                             </select>

@@ -2,7 +2,8 @@
   import { componentLeftovers } from '$lib/blends';
   import { onMount } from 'svelte';
   import type { Order, PackagingType, Product, RoastGroup, UntrackedPackagingRequirement } from '$lib/types';
-  import { calcGroup, formatPackageSizeGrams, formatWeight } from '$lib/calc';
+  import { formatRunoutDate, isLowStock, localToday } from '$lib/packaging-runout';
+  import { type BatchSize, calcGroup, formatPackageSizeGrams, formatWeight } from '$lib/calc';
 
   let {
     orders,
@@ -21,7 +22,7 @@
     /** Batch weights by batch type, same map the planner uses. Without it
      *  every group would be computed at the 20 lb fallback and the report
      *  would disagree with the planner. */
-    batchOverrides?: Record<string, number>;
+    batchOverrides?: Record<string, BatchSize>;
     productionDate: string;
     units: 'lbs' | 'kg';
     onClose: () => void;
@@ -34,6 +35,7 @@
   let packaging = $state<PackagingType[]>([]);
   let untrackedPackaging = $state<UntrackedPackagingRequirement[]>([]);
   let packagingStatus = $state<string | null>(null);
+  let lowStockWeeks = $state(2);
 
   // Reports can open before the planner finishes loading its orders.
   // Keep the default report current without replacing an explicit date range.
@@ -47,7 +49,7 @@
 
   async function fetchPackagingReport() {
     try {
-      const params = new URLSearchParams();
+      const params = new URLSearchParams({ today: localToday() });
       if (dateFrom || dateTo) {
         if (dateFrom) params.set('dateFrom', dateFrom);
         if (dateTo) params.set('dateTo', dateTo);
@@ -60,6 +62,7 @@
       packaging = data.packaging ?? [];
       untrackedPackaging = data.untracked ?? [];
       packagingStatus = data.day_status ?? null;
+      lowStockWeeks = Number(data.low_stock_weeks ?? 2);
     } catch (err) {
       console.error('Failed to fetch packaging report:', err);
     }
@@ -130,7 +133,7 @@
   const totalBatches = $derived(roastNeeded.reduce((s, g) => s + g.calc.batchesUp, 0));
   const totalOrdered = $derived(plan.reduce((s, g) => s + g.calc.totalLbs, 0));
   const totalGreen = $derived(
-    roastNeeded.reduce((s, g) => s + g.calc.batchesUp * g.calc.batchWeight, 0)
+    roastNeeded.reduce((s, g) => s + g.calc.greenRoasted, 0)
   );
 
 
@@ -242,6 +245,8 @@
                       <th>Ordered</th>
                       <th>Projected</th>
                     {/if}
+                    <th class="weeks-left">Weeks left</th>
+                    <th>Runs out</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -258,6 +263,8 @@
                         <td>{item.required_count ?? 0}</td>
                         <td class:shortage={(item.projected_remaining ?? 0) < 0}>{item.projected_remaining ?? item.on_hand_count}</td>
                       {/if}
+                      <td class="weeks-left" class:shortage={isLowStock(item, lowStockWeeks)}>{item.weeks_left ?? '—'}</td>
+                      <td class:shortage={isLowStock(item, lowStockWeeks)} class:muted-cell={item.weeks_left == null}>{item.weeks_left == null ? 'No use yet' : formatRunoutDate(item.runout_date ?? null)}</td>
                     </tr>
                   {/each}
                 </tbody>
@@ -271,6 +278,8 @@
 </div>
 
 <style>
+  th.weeks-left, td.weeks-left { text-align: center !important; }
+  .muted-cell { color: var(--text-muted); }
   .modal-backdrop {
     position: fixed;
     inset: 0;

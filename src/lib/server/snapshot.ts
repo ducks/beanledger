@@ -1,5 +1,5 @@
 import type pg from 'pg';
-import { calcGroup } from '$lib/calc';
+import { batchSizeMap, calcGroup } from '$lib/calc';
 import type { BatchOverride, Order, Product, RoastGroup } from '$lib/types';
 import { effectiveLeftovers } from './leftovers';
 import { componentLeftovers, leftoverKey } from '$lib/blends';
@@ -22,12 +22,14 @@ export async function writeCompletionSnapshot(
       'SELECT * FROM orders WHERE tenant_id = $1 AND production_date = $2',
       [tenantId, productionDate]
     ),
-    client.query<BatchOverride>('SELECT * FROM batch_overrides WHERE tenant_id = $1', [tenantId]),
+    client.query<BatchOverride>(
+      `SELECT b.*, t.batch_round_lbs AS round_lbs FROM batch_overrides b JOIN tenants t ON t.id = b.tenant_id WHERE b.tenant_id = $1`,
+      [tenantId]
+    ),
     effectiveLeftovers(client, tenantId, productionDate)
   ]);
 
-  const overrideMap: Record<string, number> = {};
-  for (const row of overrides.rows) overrideMap[row.batch_type] = Number(row.weight_lbs);
+  const overrideMap = batchSizeMap(overrides.rows);
   const leftoverIn: Record<string, number> = {};
   for (const row of leftovers) leftoverIn[leftoverKey(row.group_id, row.component_id)] = row.lbs;
 

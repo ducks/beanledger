@@ -24,6 +24,14 @@
   let batchTypes = $state<BatchOverride[]>([]);
   let newBatchTypeName = $state('');
   let newBatchTypeWeightInput = $state('20');
+  // Dynamic sizes are sized to what each coffee needs, between a min and max.
+  let newSizing = $state<'fixed' | 'dynamic'>('fixed');
+  let newMinInput = $state('');
+  let newMaxInput = $state('');
+  let batchError = $state('');
+  const ROUND_STEPS = [0.1, 0.5, 1];
+  const roundLbs = $derived(Math.round(Number(batchTypes[0]?.round_lbs ?? 0.1) * 1000) / 1000);
+  let roundChoice = $state<number | null>(null);
 
   // Team management, owners only. Staff see the member list read-only.
   interface Member { id: string; username: string; email: string; role: Role; email_verified_at: string | null }
@@ -103,27 +111,73 @@
     }
   }
 
-  async function addBatchType() {
-    const lbs = parseWeight(newBatchTypeWeightInput, $units);
-    if (!newBatchTypeName.trim() || !isFinite(lbs) || lbs <= 0) return;
-
-    await fetch('/api/batch-overrides', {
+  async function postBatchSize(body: Record<string, unknown>) {
+    batchError = '';
+    const res = await fetch('/api/batch-overrides', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        batch_type: newBatchTypeName.trim().toLowerCase(),
-        weight_lbs: lbs
-      })
+      body: JSON.stringify(body)
     });
+    if (!res.ok) {
+      batchError = (await res.json().catch(() => ({}))).error ?? 'Could not save batch size';
+      return false;
+    }
+    return true;
+  }
 
+  async function addBatchType() {
+    const name = newBatchTypeName.trim().toLowerCase();
+    if (!name) return;
+    let ok: boolean;
+    if (newSizing === 'dynamic') {
+      const min = parseWeight(newMinInput, $units);
+      const max = parseWeight(newMaxInput, $units);
+      if (!isFinite(min) || !isFinite(max) || min <= 0 || max < min) {
+        batchError = 'Enter a smallest batch above 0 and a largest batch at least as big.';
+        return;
+      }
+      ok = await postBatchSize({ batch_type: name, sizing: 'dynamic', min_lbs: min, max_lbs: max });
+    } else {
+      const lbs = parseWeight(newBatchTypeWeightInput, $units);
+      if (!isFinite(lbs) || lbs <= 0) return;
+      ok = await postBatchSize({ batch_type: name, weight_lbs: lbs });
+    }
+    if (!ok) return;
     newBatchTypeName = '';
     newBatchTypeWeightInput = '20';
+    newMinInput = '';
+    newMaxInput = '';
     await loadBatchTypes();
     onBatchOverridesChange?.();
   }
 
+  async function updateDynamic(row: BatchOverride, key: 'min_lbs' | 'max_lbs', displayed: string) {
+    const lbs = parseWeight(displayed, $units);
+    if (!isFinite(lbs) || lbs <= 0) return;
+    const next = { min_lbs: Number(row.min_lbs), max_lbs: Number(row.max_lbs), [key]: lbs };
+    if (await postBatchSize({ batch_type: row.batch_type, sizing: 'dynamic', ...next })) {
+      await loadBatchTypes();
+      onBatchOverridesChange?.();
+    }
+  }
+
+  async function setRounding(step: number) {
+    roundChoice = step;
+    batchError = '';
+    const res = await fetch('/api/batch-overrides', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ round_lbs: step })
+    });
+    if (!res.ok) { batchError = 'Could not save rounding'; return; }
+    await loadBatchTypes();
+    onBatchOverridesChange?.();
+  }
+
+  const fmt = (lbs: number | null | undefined) => `${Number(toUnits(Number(lbs ?? 0), $units).toFixed(2))}${unitLabel($units)}`;
+
   async function deleteBatchType(batchType: string) {
-    await fetch(`/api/batch-overrides?batch_type=${batchType}`, {
+    await fetch(`/api/batch-overrides?batch_type=${encodeURIComponent(batchType)}`, {
       method: 'DELETE'
     });
     await loadBatchTypes();
@@ -133,12 +187,7 @@
   async function updateBatchType(batchType: string, displayedWeight: string) {
     const lbs = parseWeight(displayedWeight, $units);
     if (!isFinite(lbs) || lbs <= 0) return;
-    await fetch('/api/batch-overrides', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ batch_type: batchType, weight_lbs: lbs })
-    });
-    onBatchOverridesChange?.();
+    if (await postBatchSize({ batch_type: batchType, weight_lbs: lbs })) onBatchOverridesChange?.();
   }
 
   async function save() {
@@ -178,48 +227,61 @@
       </div>
 
       <div class="setting-section">
-        <div class="setting-label">Batch Types</div>
+        <div class="setting-label">Batch sizes</div>
+        <p class="batch-help">Each roast group picks one. Fixed sizes roast every batch at one weight. Dynamic sizes are sized to what each coffee needs, between the smallest and largest batch. Weights are green.</p>
+        {#if batchError}<p class="batch-error" role="alert">{batchError}</p>{/if}
 
-        <div class="batch-types-list">
-          {#each batchTypes as batchType}
-            <div class="batch-row">
-              <span class="batch-name">{batchType.batch_type}</span>
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                value={toUnits(batchType.weight_lbs, $units).toFixed(2)}
-                onchange={(e) => updateBatchType(batchType.batch_type, e.currentTarget.value)}
-                class="batch-input"
-              />
-              <span class="batch-unit">{unitLabel($units)}</span>
-              <button
-                class="delete-button"
-                onclick={() => deleteBatchType(batchType.batch_type)}
-                title="Delete batch type"
-              >×</button>
+        <div class="batch-types-list" role="table" aria-label="Batch sizes">
+          {#each batchTypes as batchType (batchType.batch_type)}
+            <div class="batch-row" role="row">
+              <span class="batch-name" role="cell">{batchType.batch_type}</span>
+              <span class="batch-sizing" role="cell">{batchType.sizing === 'dynamic' ? 'dynamic' : 'fixed'}</span>
+              <span class="batch-weights" role="cell">
+                {#if batchType.sizing === 'dynamic'}
+                  <input type="number" step="0.1" min="0" aria-label="{batchType.batch_type} smallest batch ({unitLabel($units)})"
+                    value={toUnits(Number(batchType.min_lbs), $units).toFixed(2)}
+                    onchange={(e) => updateDynamic(batchType, 'min_lbs', e.currentTarget.value)} class="batch-input" />
+                  <span class="batch-unit" aria-hidden="true">–</span>
+                  <input type="number" step="0.1" min="0" aria-label="{batchType.batch_type} largest batch ({unitLabel($units)})"
+                    value={toUnits(Number(batchType.max_lbs), $units).toFixed(2)}
+                    onchange={(e) => updateDynamic(batchType, 'max_lbs', e.currentTarget.value)} class="batch-input" />
+                {:else}
+                  <input type="number" step="0.01" min="0" aria-label="{batchType.batch_type} batch weight ({unitLabel($units)})"
+                    value={toUnits(batchType.weight_lbs, $units).toFixed(2)}
+                    onchange={(e) => updateBatchType(batchType.batch_type, e.currentTarget.value)} class="batch-input" />
+                {/if}
+                <span class="batch-unit">{unitLabel($units)}</span>
+              </span>
+              <button class="delete-button" role="cell" onclick={() => deleteBatchType(batchType.batch_type)}
+                aria-label="Delete batch size {batchType.batch_type}" title="Delete batch size">×</button>
             </div>
           {/each}
         </div>
 
-        <div class="add-batch-type">
-          <input
-            type="text"
-            bind:value={newBatchTypeName}
-            placeholder="New batch type (e.g., light)"
-            class="batch-name-input"
-          />
-          <input
-            type="number"
-            step="0.01"
-            min="0"
-            bind:value={newBatchTypeWeightInput}
-            placeholder="Weight"
-            class="batch-weight-input"
-          />
-          <span class="batch-unit">{unitLabel($units)}</span>
-          <button class="add-button" onclick={addBatchType}>Add</button>
+        <div class="add-batch-label">Add a batch size</div>
+        <div class="sizing-toggle" role="group" aria-label="New batch size type">
+          <button type="button" aria-pressed={newSizing === 'fixed'} onclick={() => (newSizing = 'fixed')}><b>Fixed</b><span>One weight every batch</span></button>
+          <button type="button" aria-pressed={newSizing === 'dynamic'} onclick={() => (newSizing = 'dynamic')}><b>Dynamic</b><span>Sized to need between min and max</span></button>
         </div>
+        <form class="add-batch-type" onsubmit={(e) => { e.preventDefault(); addBatchType(); }}>
+          <input type="text" bind:value={newBatchTypeName} placeholder="Name (e.g., Sivetz 30)" aria-label="New batch size name" class="batch-name-input" />
+          {#if newSizing === 'dynamic'}
+            <input type="number" step="0.1" min="0" bind:value={newMinInput} placeholder="Min" aria-label="Smallest batch ({unitLabel($units)})" class="batch-weight-input" />
+            <input type="number" step="0.1" min="0" bind:value={newMaxInput} placeholder="Max" aria-label="Largest batch ({unitLabel($units)})" class="batch-weight-input" />
+          {:else}
+            <input type="number" step="0.01" min="0" bind:value={newBatchTypeWeightInput} placeholder="Batch size" aria-label="Batch size ({unitLabel($units)})" class="batch-weight-input" />
+          {/if}
+          <span class="batch-unit">{unitLabel($units)}</span>
+          <button class="add-button" type="submit">Add</button>
+        </form>
+        {#if newSizing === 'dynamic'}
+          <label class="round-row">Dynamic batches round up to
+            <select value={roundChoice ?? roundLbs} onchange={(e) => setRounding(Number(e.currentTarget.value))}>
+              {#each ROUND_STEPS as step}<option value={step}>{step} lb</option>{/each}
+            </select>
+          </label>
+          <p class="batch-help">On a post-roast blend each component is sized on its own. If one needs less than the smallest batch, the whole blend scales up so every coffee stays at its blend %, and the extra goes to ready-to-bag leftover.</p>
+        {/if}
       </div>
 
       <div class="setting-section">
@@ -394,6 +456,19 @@
     padding: 12px;
   }
 
+  .batch-help { margin: 0 0 10px; font-size: 12px; color: var(--text-muted); line-height: 1.5; }
+  .batch-error { margin: 0 0 10px; font-size: 12px; color: var(--danger); }
+  .batch-sizing { font-size: 12px; color: var(--text-muted); min-width: 64px; }
+  .batch-weights { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+  .add-batch-label { margin: 16px 0 8px; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); }
+  .sizing-toggle { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border: 1px solid var(--text); margin-bottom: 10px; }
+  .sizing-toggle button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px; border: 0; border-radius: 0; background: var(--bg-raised); color: var(--text); cursor: pointer; text-align: left; font: inherit; }
+  .sizing-toggle button + button { border-left: 1px solid var(--text); }
+  .sizing-toggle button span { font-size: 11px; color: var(--text-muted); }
+  .sizing-toggle button[aria-pressed='true'] { background: var(--text); color: var(--bg); }
+  .sizing-toggle button[aria-pressed='true'] span { color: var(--bg); }
+  .round-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; font-size: 12px; color: var(--text-muted); }
+  .round-row select { min-width: 120px; }
   .batch-types-list {
     display: flex;
     flex-direction: column;
