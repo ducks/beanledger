@@ -1,4 +1,4 @@
-import type { RoastGroup, Product, Order, BlendMethod } from './types';
+import type { RoastGroup, Product, Order, BlendMethod, BatchOverride } from './types';
 import { blendMethodOf } from './blends';
 
 /** One post-roast component: roasted and leftover-tracked on its own. */
@@ -17,6 +17,8 @@ export interface ComponentCalc {
   needed: number;
   batches: number;
   batchesUp: number;
+  /** Green lbs in each of this component's batches. */
+  batchSize: number;
   predictedLeftover: number;
 }
 
@@ -35,7 +37,15 @@ export interface GroupCalc {
   neededRoasted: number;
   batches: number;
   batchesUp: number;
+  /** Green lbs per batch. Post-roast components each carry their own size. */
   batchWeight: number;
+  /** Green lbs that go into the roaster across every batch. */
+  greenRoasted: number;
+  /** Fixed or dynamic, from the group's batch size. */
+  sizing: 'fixed' | 'dynamic';
+  /** Post-roast dynamic blends only: extra finished blend made so every
+   *  component reaches its minimum batch. It becomes ready-to-bag leftover. */
+  scaledUpBy: number;
   roastFactor: number;
   roastLossPct: number;
   predictedLeftover: number;
@@ -54,16 +64,101 @@ export interface GroupCalc {
   }>;
 }
 
+/** How a batch size is roasted. A bare number is a fixed weight. */
+export type BatchSize =
+  | number
+  | { sizing: 'fixed' | 'dynamic'; weight_lbs: number; min_lbs?: number | null; max_lbs?: number | null; round_lbs?: number | null };
+
+export const DEFAULT_ROUND_LBS = 0.1;
+
+/** "sivetz 30 · fixed 30.00 lb" or "sure thing · dynamic 10–30 lb", for pickers. */
+export function batchSizeLabel(row: BatchOverride, units: 'lbs' | 'kg'): string {
+  if (row.sizing === 'dynamic') {
+    const n = (v: number | null | undefined) => compact(toUnits(Number(v ?? 0), units), 2);
+    return `${row.batch_type} · dynamic ${n(row.min_lbs)}–${n(row.max_lbs)} ${unitLabel(units)}`;
+  }
+  return `${row.batch_type} · fixed ${formatWeight(Number(row.weight_lbs), units)}`;
+}
+
+/** Turn batch size rows from the database into the map calcGroup reads. */
+export function batchSizeMap(rows: BatchOverride[]): Record<string, BatchSize> {
+  // REAL columns come back as 0.10000000149; trim that noise before rounding.
+  const clean = (v: number | null | undefined) => (v == null ? null : Number(Number(v).toPrecision(7)));
+  const out: Record<string, BatchSize> = {};
+  for (const row of rows) {
+    out[row.batch_type] = row.sizing === 'dynamic'
+      ? {
+          sizing: 'dynamic',
+          weight_lbs: clean(row.weight_lbs) ?? 20,
+          min_lbs: clean(row.min_lbs),
+          max_lbs: clean(row.max_lbs),
+          round_lbs: clean(row.round_lbs)
+        }
+      : clean(row.weight_lbs) ?? 20;
+  }
+  return out;
+}
+
+interface Sizer {
+  sizing: 'fixed' | 'dynamic';
+  min: number;
+  max: number;
+  step: number;
+}
+
+function sizerFor(size: BatchSize | undefined): Sizer {
+  if (size === undefined) return { sizing: 'fixed', min: 20, max: 20, step: 0 };
+  if (typeof size === 'number') return { sizing: 'fixed', min: size, max: size, step: 0 };
+  if (size.sizing !== 'dynamic') return { sizing: 'fixed', min: size.weight_lbs, max: size.weight_lbs, step: 0 };
+  const max = Math.max(0.1, Number(size.max_lbs ?? size.weight_lbs) || 20);
+  const min = Math.min(max, Math.max(0, Number(size.min_lbs ?? 0) || 0));
+  const step = Number(size.round_lbs ?? DEFAULT_ROUND_LBS) > 0 ? Number(size.round_lbs ?? DEFAULT_ROUND_LBS) : DEFAULT_ROUND_LBS;
+  return { sizing: 'dynamic', min, max, step };
+}
+
+function roundUp(value: number, step: number): number {
+  // Work in whole steps so 14.7 does not become 14.700000000000001 and round again.
+  return Math.ceil(Math.round((value / step) * 1e6) / 1e6) * step;
+}
+
+/** Legal batch weights must be whole rounding steps inside both bounds. */
+export function dynamicBatchBounds(min: number, max: number, step: number): { min: number; max: number } {
+  // PostgreSQL REAL retains about seven significant digits.
+  min = Number(min.toPrecision(7));
+  max = Number(max.toPrecision(7));
+  step = Number(step.toPrecision(7));
+  const lower = Math.max(1, Math.ceil(Math.round(min / step * 1e6) / 1e6));
+  const upper = Math.floor(Math.round(max / step * 1e6) / 1e6);
+  if (lower > upper) throw new Error('This batch range contains no weight at the selected rounding increment. Widen the range or choose a smaller increment.');
+  return { min: lower * step, max: upper * step };
+}
+
+/**
+ * How many batches, and how big, to roast `green` lbs. Fixed sizes always
+ * roast the full weight. Dynamic sizes use the fewest batches that fit under
+ * the max, split evenly, rounded up to the step, never under the min.
+ */
+export function sizeBatches(green: number, sizer: Sizer): { count: number; size: number } {
+  if (sizer.sizing === 'fixed') {
+    return { count: green > 0 ? Math.ceil(trunc4(green / sizer.max)) : 0, size: sizer.max };
+  }
+  if (green <= 0) return { count: 0, size: sizer.min || sizer.max };
+  const { min, max } = dynamicBatchBounds(sizer.min, sizer.max, sizer.step);
+  const count = Math.max(1, Math.ceil(green / max - 1e-10));
+  const size = Math.max(min, roundUp(green / count, sizer.step));
+  return { count, size };
+}
+
 export function calcGroup(
   group: RoastGroup,
   orders: Order[],
   products: Product[],
   leftover: number,
-  batchOverrides: Record<string, number> = {},
+  batchOverrides: Record<string, BatchSize> = {},
   componentLeftovers: Record<string, number> = {}
 ): GroupCalc {
-  // Use batch override weight if available, otherwise default to 20
-  const batchWeight = batchOverrides[group.batch_type] ?? 20;
+  const sizer = sizerFor(batchOverrides[group.batch_type]);
+  const batchWeight = sizer.max;
   const roastLossPct = group.roast_loss_pct ?? 0;
   const roastFactor = Math.max(0.001, 1 - roastLossPct / 100);
 
@@ -83,19 +178,36 @@ export function calcGroup(
   const groupComponents = Array.isArray(group.components) ? group.components : [];
 
   if (blendMethod === 'post' && groupComponents.length > 0) {
+    const parts = groupComponents.map((c) => {
+      const loss = c.loss_pct ?? roastLossPct;
+      return { c, loss, factor: Math.max(0.001, 1 - loss / 100), onHand: Math.max(0, componentLeftovers[c.id] ?? 0) };
+    });
+    const greenFor = (p: (typeof parts)[number], blend: number) =>
+      Math.max(0, ((blend * p.c.pct) / 100 - p.onHand) / p.factor);
+
+    // Dynamic sizes: a component that needs less than the smallest batch
+    // scales the whole blend up, so every coffee stays at its blend % and
+    // nothing is left over as a single component.
+    let blendRoasted = neededRoasted;
+    if (sizer.sizing === 'dynamic' && sizer.min > 0 && neededRoasted > 0) {
+      for (const p of parts) {
+        const green = greenFor(p, neededRoasted);
+        if (green > 0 && green < sizer.min - 1e-9 && p.c.pct > 0) {
+          blendRoasted = Math.max(blendRoasted, ((sizer.min * p.factor + p.onHand) * 100) / p.c.pct);
+        }
+      }
+    }
+    const scaledUpBy = blendRoasted - neededRoasted;
+
     // Blended leftover comes off first. The rest splits by blend %, each
     // component uses up its own leftover, then roasts the difference.
-    const components = groupComponents.map((c): ComponentCalc => {
-      const loss = c.loss_pct ?? roastLossPct;
-      const factor = Math.max(0.001, 1 - loss / 100);
-      const share = (neededRoasted * c.pct) / 100;
-      const onHand = Math.max(0, componentLeftovers[c.id] ?? 0);
+    const components = parts.map(({ c, loss, factor, onHand }): ComponentCalc => {
+      const share = (blendRoasted * c.pct) / 100;
       const fromLeftover = Math.min(onHand, share);
       const toRoast = share - fromLeftover;
       const green = toRoast > 0 ? toRoast / factor : 0;
-      const batches = trunc4(green / batchWeight);
-      const batchesUp = Math.ceil(batches);
-      const output = batchesUp * batchWeight * factor;
+      const { count, size } = sizeBatches(green, sizer);
+      const output = count * size * factor;
       return {
         id: c.id,
         name: c.name,
@@ -105,22 +217,27 @@ export function calcGroup(
         fromLeftover,
         neededRoasted: toRoast,
         needed: green,
-        batches,
-        batchesUp,
+        batches: sizer.sizing === 'fixed' ? trunc4(green / size) : count,
+        batchesUp: count,
+        batchSize: size,
         predictedLeftover: Math.max(0, onHand - fromLeftover + output - toRoast)
       };
     });
     return {
       totalLbs,
       needed: components.reduce((n, c) => n + c.needed, 0),
-      neededRoasted,
+      neededRoasted: blendRoasted,
       batches: trunc4(components.reduce((n, c) => n + c.batches, 0)),
       batchesUp: components.reduce((n, c) => n + c.batchesUp, 0),
       batchWeight,
+      greenRoasted: components.reduce((n, c) => n + c.batchesUp * c.batchSize, 0),
+      sizing: sizer.sizing,
+      scaledUpBy,
       roastFactor,
       roastLossPct,
-      // The blend itself is mixed to order, so only unused blended stock remains.
-      predictedLeftover: Math.max(0, leftover - totalLbs),
+      // The blend is mixed to order, so only unused blended stock remains,
+      // plus any extra blend made by scaling up.
+      predictedLeftover: Math.max(0, leftover - totalLbs) + scaledUpBy,
       blendMethod,
       components,
       scoops: [],
@@ -129,11 +246,11 @@ export function calcGroup(
   }
 
   const neededGreen = roastLossPct > 0 ? neededRoasted / roastFactor : neededRoasted;
-  const batches = trunc4(neededGreen / batchWeight);
-  const batchesUp = Math.ceil(batches);
+  const { count: batchesUp, size } = sizeBatches(neededGreen, sizer);
+  const batches = sizer.sizing === 'fixed' ? trunc4(neededGreen / size) : batchesUp;
 
   // Calculate predicted leftover: roasted output from batches - amount needed
-  const roastedOutput = batchesUp * batchWeight * roastFactor;
+  const roastedOutput = batchesUp * size * roastFactor;
   const predictedLeftover = Math.max(0, roastedOutput - neededRoasted);
 
   const scoops: ScoopCalc[] =
@@ -142,8 +259,8 @@ export function calcGroup(
           id: c.id,
           name: c.name,
           pct: c.pct,
-          perBatch: (batchWeight * c.pct) / 100,
-          total: (batchesUp * batchWeight * c.pct) / 100
+          perBatch: (size * c.pct) / 100,
+          total: (batchesUp * size * c.pct) / 100
         }))
       : [];
 
@@ -153,7 +270,10 @@ export function calcGroup(
     neededRoasted,
     batches,
     batchesUp,
-    batchWeight,
+    batchWeight: size,
+    greenRoasted: batchesUp * size,
+    sizing: sizer.sizing,
+    scaledUpBy: 0,
     roastFactor,
     roastLossPct,
     predictedLeftover,

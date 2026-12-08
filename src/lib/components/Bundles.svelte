@@ -34,7 +34,19 @@
   let message = $state('');
   let busy = $state(false);
   let ready = $state(false);
-  const bundle = $derived(bundles.find(b=>b.id===selected));
+  // Archived bundles live in their own folder, like archived products and groups.
+  let folder = $state<'active'|'archived'>('active');
+  let confirmDelete = $state(false);
+  const visibleBundles = $derived(bundles.filter(b => b.active === (folder === 'active')));
+  const archivedCount = $derived(bundles.filter(b => !b.active).length);
+  const bundle = $derived(visibleBundles.find(b=>b.id===selected));
+  /** Order lines ever imported through a bundle. Any at all blocks delete. */
+  const importedTotal = (b: Bundle) => b.revisions.reduce((n, r) => n + (r.imported_lines ?? 0), 0);
+  function openFolder(next: 'active'|'archived') {
+    folder = next; message = ''; error = '';
+    selected = bundles.find(b => b.active === (next === 'active'))?.id ?? '';
+    window = 'current'; resetSlots();
+  }
   const date = $derived(window==='current' ? current : window==='next' ? next : window);
   const revision = $derived(bundle?.revisions.find(r => r.cycle_start === (bundle.contents_mode === 'fixed' ? null : date)));
   const lineups = $derived(bundle ? latestLineups(bundle).sort((a,b) => lineupWindow(b).from.localeCompare(lineupWindow(a).from)) : []);
@@ -132,7 +144,11 @@
     } catch(e) { error=e instanceof Error?e.message:'Could not save bundle'; }
     finally { busy=false; }
   }
-  function onEditorKey(e: KeyboardEvent) { if (e.key==='Escape' && editor) { e.stopPropagation(); editor=null; } }
+  function onEditorKey(e: KeyboardEvent) {
+    if (e.key!=='Escape') return;
+    if (confirmDelete) { e.stopPropagation(); confirmDelete=false; }
+    else if (editor) { e.stopPropagation(); editor=null; }
+  }
   const imported = $derived(bundle?.revisions.filter(r=>r.cycle_start===(bundle.contents_mode==='fixed'?null:date)).reduce((n,r)=>n+r.imported_lines,0)??0);
 
   async function api(url:string, options?:RequestInit) {
@@ -144,7 +160,7 @@
   async function load() {
     const [data,p,g] = await Promise.all([api('/api/bundles'),api('/api/products'),api('/api/groups')]);
     bundles=data.bundles; today=data.today ?? today; products=p; groups=g;
-    if (!selected) selected=bundles[0]?.id??'';
+    if (!bundles.some(b=>b.id===selected && b.active===(folder==='active'))) selected=bundles.find(b=>b.active===(folder==='active'))?.id??'';
     resetSlots(); ready=true; error='';
   }
   function resetSlots() {
@@ -173,9 +189,34 @@
   }
   async function archive() {
     if(!bundle) return;
-    busy=true; error='';
-    try {await api('/api/bundles',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:bundle.id,active:!bundle.active})});await load();}
+    const restoring = !bundle.active;
+    const name = bundle.name;
+    busy=true; error=''; confirmDelete=false;
+    try {
+      await api('/api/bundles',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:bundle.id,active:restoring})});
+      selected=''; await load();
+      message = restoring ? `${name} restored to Active.` : `${name} archived. It stays in reports and you'll find it under Archived.`;
+    }
     catch(e){error=e instanceof Error?e.message:'Could not update bundle';}
+    finally{busy=false;}
+  }
+  /** Refresh import counts before choosing which delete dialog to show, so a
+   *  bundle imported in another tab is never offered for deletion. */
+  async function openDelete() {
+    error='';
+    try { const data=await api('/api/bundles'); bundles=data.bundles; } catch { /* keep what we have */ }
+    confirmDelete=true;
+  }
+  async function deleteBundle() {
+    if(!bundle) return;
+    const name = bundle.name;
+    busy=true; error='';
+    try {
+      await api(`/api/bundles?id=${encodeURIComponent(bundle.id)}`,{method:'DELETE'});
+      confirmDelete=false; selected=''; await load();
+      message=`${name} deleted.`;
+    }
+    catch(e){error=e instanceof Error?e.message:'Could not delete bundle'; confirmDelete=false; await load().catch(()=>{});}
     finally{busy=false;}
   }
   function recentUse(id:string) {
@@ -203,14 +244,19 @@
   <div class="layout">
     <aside class="list" aria-label="Bundle list">
       <div class="list-head"><h3>Bundles</h3><button class="primary" onclick={openNew} disabled={busy}>+ New bundle</button></div>
-      <p class="muted small">A bundle is any order line that splits into several coffees. Subscriptions and sampler packs both live here.</p>
-      {#each bundles as b (b.id)}
+      <div class="folder-tabs" role="group" aria-label="Bundle folders">
+        <button aria-pressed={folder==='active'} onclick={()=>openFolder('active')} disabled={busy}>Active</button>
+        <button aria-pressed={folder==='archived'} onclick={()=>openFolder('archived')} disabled={busy}>Archived{archivedCount ? ` (${archivedCount})` : ''}</button>
+      </div>
+      {#if folder==='archived'}<p class="muted small">Archived bundles stay in reports. New order lines that match one are flagged on the roast day.</p>
+      {:else}<p class="muted small">A bundle is any order line that splits into several coffees. Subscriptions and sampler packs both live here.</p>{/if}
+      {#each visibleBundles as b (b.id)}
         <button class="bundle-card" class:on={b.id===selected} aria-pressed={b.id===selected} onclick={()=>{selected=b.id;window='current';message='';resetSlots();}} disabled={busy}>
           <b>{b.name}</b>
-          <span>{listSummary(b)}{!b.active?' · archived':''}</span>
+          <span>{listSummary(b)}</span>
         </button>
       {:else}
-        <p class="muted small">No bundles yet.</p>
+        <p class="muted small">{folder==='archived' ? 'No archived bundles.' : 'No active bundles.'}</p>
       {/each}
     </aside>
 
@@ -224,8 +270,9 @@
             <p class="muted small">{summaryLine}</p>
           </div>
           <div class="head-actions">
-            <button onclick={openEdit} disabled={busy}>Edit bundle</button>
+            {#if bundle.active}<button onclick={openEdit} disabled={busy}>Edit bundle</button>{/if}
             <button onclick={archive} disabled={busy}>{bundle.active?'Archive bundle':'Restore bundle'}</button>
+            <button class="danger" onclick={openDelete} disabled={busy}>Delete bundle</button>
           </div>
         </header>
 
@@ -316,11 +363,40 @@
             </details>
           {/each}
         </details>
+      {:else if folder==='archived'}
+        <p class="muted small">Nothing archived. Archive a bundle to take it off the active list without losing its history.</p>
       {:else if !bundles.length}
         <div class="empty-state"><p>No bundles yet. Create one for each subscription or sampler line that comes in on your orders.</p><button class="primary" onclick={openNew}>+ New bundle</button></div>
       {/if}
     </div>
   </div>
+  {/if}
+
+  {#if confirmDelete && bundle}
+    {@const used = importedTotal(bundle)}
+    {@const lineupCount = new Set(bundle.revisions.map(r=>r.cycle_start ?? 'fixed')).size}
+    <div class="scrim" role="presentation" onclick={(e)=>{ if(e.target===e.currentTarget) confirmDelete=false; }}>
+      <div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="delete-bundle-title" aria-describedby="delete-bundle-body">
+        <div class="dialog-head"><h3 id="delete-bundle-title">{used ? "Can't delete this bundle" : 'Delete bundle?'}</h3><button class="icon" aria-label="Close" onclick={()=>confirmDelete=false}>×</button></div>
+        <div class="dialog-body">
+          {#if used}
+            <p id="delete-bundle-body">This bundle is on past roast days, so it can't be deleted. Archive it to take it off the active list. It stays in reports and its order lines keep their history.</p>
+          {:else}
+            <p id="delete-bundle-body">Are you sure you want to delete this bundle? Deleting will remove the bundle from any historical reporting data. To maintain this bundle in historical reporting choose archive instead.</p>
+          {/if}
+          <div class="impact">
+            <b>{bundle.name}</b>
+            <span>{lineupCount} saved lineup{lineupCount===1?'':'s'}</span>
+            <span>{used ? `${used} imported order line${used===1?'':'s'}` : 'Never imported onto a roast day'}</span>
+          </div>
+          <div class="dialog-foot">
+            <button type="button" onclick={()=>confirmDelete=false}>Cancel</button>
+            {#if bundle.active}<button type="button" class={used ? 'primary' : ''} onclick={archive} disabled={busy}>{used ? 'Archive bundle' : 'Archive instead'}</button>{/if}
+            {#if !used}<button type="button" class="danger-fill" onclick={deleteBundle} disabled={busy}>Delete bundle</button>{/if}
+          </div>
+        </div>
+      </div>
+    </div>
   {/if}
 
   {#if editor}
@@ -375,6 +451,13 @@
   label.inline { flex-direction: row; align-items: center; gap: 8px; }
 
   .list { display: flex; flex-direction: column; gap: 8px; }
+  .folder-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border: 1px solid var(--text); }
+  .folder-tabs button { border: 0; min-height: 36px; background: var(--bg-raised); }
+  .folder-tabs button + button { border-left: 1px solid var(--text); }
+  .folder-tabs button[aria-pressed='true'] { background: var(--text); color: var(--bg); }
+  button.danger { border-color: var(--danger); color: var(--danger); }
+  button.danger-fill { border-color: var(--danger); background: var(--danger); color: #fff; font-weight: 700; }
+  .impact { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid var(--border); font-size: 12px; }
   .list-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   .bundle-card { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 12px 14px; background: none; }
   .bundle-card span { font-size: 11px; color: var(--text-muted); }

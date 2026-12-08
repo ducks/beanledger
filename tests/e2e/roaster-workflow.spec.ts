@@ -24,8 +24,8 @@ test('roaster journey: catalog → custom CSV → roast → inventory → archiv
     await page.getByRole('button',{name:'Log in',exact:true}).click();
     await expect(page.getByRole('button',{name:/Start New Roast Day/})).toBeVisible();
     await page.getByRole('button',{name:/Settings/}).click();
-    await page.getByPlaceholder('New batch type (e.g., light)').fill('standard');
-    await page.getByPlaceholder('Weight',{exact:true}).fill('20');
+    await page.getByPlaceholder('Name (e.g., Sivetz 30)').fill('standard');
+    await page.getByPlaceholder('Batch size',{exact:true}).fill('20');
     await page.getByRole('button',{name:'Add',exact:true}).click();
     await expect(page.locator('.modal')).toContainText('standard');
     await page.getByRole('button',{name:'Save',exact:true}).click();
@@ -117,7 +117,8 @@ test('roaster journey: catalog → custom CSV → roast → inventory → archiv
     await page.getByRole('button',{name:/Reports/}).click();
     const bagRow = page.getByRole('row').filter({hasText:'Workflow shared bag'});
     await expect(bagRow).toHaveCount(1);
-    await expect(bagRow.getByRole('cell')).toHaveText(['Workflow shared bag', '10.9 oz', '100', '7', '93']);
+    // The last two cells are weeks left and runout date, which depend on today's date.
+    await expect(bagRow.getByRole('cell')).toHaveText(['Workflow shared bag', '10.9 oz', '100', '7', '93', /^(\d+(\.\d)?|—)$/, /^([A-Z][a-z]{2} \d{1,2}, \d{4}|No use yet)$/]);
     await screenshot('04-completed-report');
     await closeModal();
     const committed = await (await page.request.get(`/api/packaging?date=${date}`)).json();
@@ -137,7 +138,8 @@ test('roaster journey: catalog → custom CSV → roast → inventory → archiv
     await page.getByRole('button',{name:/Reports/}).click();
     const bagRow = page.getByRole('row').filter({hasText:'Workflow shared bag'});
     await expect(bagRow).toHaveCount(1);
-    await expect(bagRow.getByRole('cell')).toHaveText(['Workflow shared bag', '10.9 oz', '100', '7', '93']);
+    // The last two cells are weeks left and runout date, which depend on today's date.
+    await expect(bagRow.getByRole('cell')).toHaveText(['Workflow shared bag', '10.9 oz', '100', '7', '93', /^(\d+(\.\d)?|—)$/, /^([A-Z][a-z]{2} \d{1,2}, \d{4}|No use yet)$/]);
     expect((await (await page.request.get(`/api/orders?date=${date}`)).json())).toHaveLength(2);
     const snapshot = await (await page.request.get(`/api/snapshots?date=${date}`)).json();
     expect(snapshot.summary.orders).toEqual(expect.arrayContaining([{product_name:'Workflow House - 10.9oz',qty:4}]));

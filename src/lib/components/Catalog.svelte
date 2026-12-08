@@ -10,7 +10,7 @@
   import DuplicateReview from './DuplicateReview.svelte';
   import CsvFormatBuilder from './CsvFormatBuilder.svelte';
   import { units } from '$lib/stores/units';
-  import { formatPackageSize, formatWeight, parseWeight, toUnits, unitLabel } from '$lib/calc';
+  import { batchSizeLabel, batchSizeMap, calcGroup, formatPackageSize, formatWeight, parseWeight, toUnits, unitLabel } from '$lib/calc';
 
   let {
     onClose,
@@ -57,6 +57,23 @@
   let formComponents = $state<ComponentRow[]>([]);
   const formComponentTotal = $derived(componentTotal(formComponents.map((c) => ({ pct: c.pct ?? 0 }))));
   const formBatchWeight = $derived(batchTypes.find((b) => b.batch_type === formBatchType)?.weight_lbs ?? 20);
+  const formDynamic = $derived(batchTypes.find((b) => b.batch_type === formBatchType)?.sizing === 'dynamic');
+  // Try the group's batch size against an amount before saving.
+  let previewInput = $state('');
+  const formPreview = $derived.by(() => {
+    const lbs = parseWeight(previewInput, $units);
+    if (!isFinite(lbs) || lbs <= 0 || !formBatchType || !componentsReady) return null;
+    const group = {
+      id: '__preview', label: formLabel, batch_type: formBatchType, roast_loss_pct: Number(formRoastLossPct) || 0,
+      type: formType, blend_method: formType === 'blend' ? formBlendMethod : 'pre', active: true, created_at: '',
+      components: formType === 'blend' ? formComponents.map((c, i) => ({
+        id: c.id ?? `preview_${i}`, name: c.name.trim() || `Component ${i + 1}`, pct: Number(c.pct) || 0,
+        loss_pct: formBlendMethod === 'post' && c.loss_pct !== null && (c.loss_pct as unknown) !== '' ? Number(c.loss_pct) : null
+      })) : []
+    } as RoastGroup;
+    const product = { id: '__preview_p', name: '', lbs, group_id: '__preview', active: true, created_at: '' } as Product;
+    return calcGroup(group, [{ id: 'o', product_id: product.id, qty: 1, production_date: '' }], [product], 0, batchSizeMap(batchTypes));
+  });
   const componentsReady = $derived(
     formType !== 'blend' ||
     (formComponents.length === 0 ? formBlendMethod === 'pre' : Math.abs(formComponentTotal - 100) <= 0.01 && formComponents.every((c) => c.name.trim()))
@@ -928,11 +945,11 @@
 
         <div class="form-row">
           <div class="form-group">
-            <label>Batch Type</label>
-            <select bind:value={formBatchType}>
+            <label for="group-batch-size">Batch size</label>
+            <select id="group-batch-size" bind:value={formBatchType}>
               {#each batchTypes as batchType}
                 <option value={batchType.batch_type}>
-                  {batchType.batch_type} ({formatWeight(batchType.weight_lbs, $units)})
+                  {batchSizeLabel(batchType, $units)}
                 </option>
               {/each}
             </select>
@@ -980,7 +997,7 @@
             {#if formComponents.length}
               <div class="component-row component-labels" class:post={formBlendMethod === 'post'} aria-hidden="true">
                 <span>#</span><span>Coffee</span><span>Blend %</span>
-                <span>{formBlendMethod === 'post' ? 'Loss %' : `Per ${formatWeight(formBatchWeight, $units)}`}</span><span></span>
+                <span>{formBlendMethod === 'post' ? 'Loss %' : formDynamic ? 'Per batch' : `Per ${formatWeight(formBatchWeight, $units)}`}</span><span></span>
               </div>
             {/if}
             {#each formComponents as component, i}
@@ -991,7 +1008,7 @@
                 {#if formBlendMethod === 'post'}
                   <input aria-label="Component {i + 1} roast loss percent" type="number" min="0" max="50" step="0.1" bind:value={component.loss_pct} placeholder={String(formRoastLossPct)} />
                 {:else}
-                  <span class="scoop">{formatWeight((formBatchWeight * (component.pct ?? 0)) / 100, $units)}</span>
+                  <span class="scoop">{formDynamic ? `${component.pct ?? 0}% of batch` : formatWeight((formBatchWeight * (component.pct ?? 0)) / 100, $units)}</span>
                 {/if}
                 <button type="button" class="remove-component" aria-label="Remove component {i + 1}" onclick={() => removeComponent(i)}>×</button>
               </div>
@@ -1001,7 +1018,7 @@
             {/if}
             {#if formComponents.length}
               <div class="component-total" class:off={Math.abs(formComponentTotal - 100) > 0.01}>
-                <span>{formBlendMethod === 'post' ? `Blank loss % uses the group's ${formRoastLossPct}%` : `Full batch ${formatWeight(formBatchWeight, $units)} green`}</span>
+                <span>{formBlendMethod === 'post' ? `Blank loss % uses the group's ${formRoastLossPct}%` : formDynamic ? 'Batch size is set each day' : `Full batch ${formatWeight(formBatchWeight, $units)} green`}</span>
                 <b>Total {formComponentTotal}%{Math.abs(formComponentTotal - 100) <= 0.01 ? ' ✓' : ' · needs 100%'}</b>
               </div>
             {/if}
@@ -1009,11 +1026,37 @@
               {#if formBlendMethod === 'pre'}
                 Components are optional. With them, the pick list shows how much of each green coffee to scoop into every batch.
               {:else}
-                Each component roasts on this group's batch type and keeps its own leftover. Components stay separate from single origin groups with the same name.
+                Each component roasts on this group's batch size and keeps its own leftover. With a dynamic size, each component is sized on its own. Components stay separate from single origin groups with the same name.
               {/if}
             </p>
           </div>
         {/if}
+
+        <div class="batch-preview">
+          <label class="preview-amount">Preview · amount ordered ({unitLabel($units)} roasted)
+            <input type="number" min="0" step="0.1" bind:value={previewInput} placeholder="e.g., 56" />
+          </label>
+          {#if formPreview}
+            {#if formPreview.components.length}
+              <table class="preview-table">
+                <thead><tr><th scope="col">Component</th><th scope="col">Green needed</th><th scope="col">Batches</th></tr></thead>
+                <tbody>
+                  {#each formPreview.components as c (c.id)}
+                    <tr><td>{c.name}</td><td>{formatWeight(c.needed, $units)}</td><td>{c.batchesUp} × {formatWeight(c.batchSize, $units)}</td></tr>
+                  {/each}
+                </tbody>
+              </table>
+            {:else}
+              <p class="preview-line">{formatWeight(formPreview.needed, $units)} green · <b>{formPreview.batchesUp} × {formatWeight(formPreview.batchWeight, $units)}</b></p>
+              {#if formPreview.scoops.length}
+                <p class="preview-line">Each batch: {formPreview.scoops.map((sc) => `${sc.name} ${formatWeight(sc.perBatch, $units)}`).join(' · ')}</p>
+              {/if}
+            {/if}
+            {#if formPreview.scaledUpBy > 0}
+              <p class="preview-note">A component would be under the smallest batch, so the whole blend scales up by {formatWeight(formPreview.scaledUpBy, $units)}. That extra is ready-to-bag leftover.</p>
+            {/if}
+          {/if}
+        </div>
       </div>
 
       <div class="form-footer">
@@ -1437,6 +1480,15 @@
   .component-total { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; padding-top: 6px; border-top: 1px solid var(--border); }
   .component-total span { color: var(--text-muted); }
   .component-total.off b { color: var(--danger); }
+  .batch-preview { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px dashed var(--border); }
+  .preview-amount { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--text-muted); }
+  .preview-amount input { width: 110px; }
+  .preview-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .preview-table th { text-align: left; font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); font-weight: 400; padding: 4px 0; border-bottom: 1px solid var(--border); }
+  .preview-table td { padding: 5px 0; border-bottom: 1px solid var(--border-subtle); }
+  .preview-table th:not(:first-child), .preview-table td:not(:first-child) { text-align: right; }
+  .preview-line, .preview-note { margin: 0; font-size: 12px; }
+  .preview-note { color: var(--text-muted); }
   .component-help { margin: 0; padding: 10px 12px; background: var(--bg-sunken); font-size: 12px; line-height: 1.5; }
 
   .form-row {

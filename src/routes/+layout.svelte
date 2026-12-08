@@ -156,6 +156,7 @@
 
     /* Danger */
     --danger: #A8321E;
+    --flag: #9A4F12;
     --danger-hover: #9d4836;
     --danger-bg: #f7e6e4;
     --danger-border: #d8afa7;
@@ -199,6 +200,7 @@
     --button-dark-hover: #fffaeb;
 
     --danger: #F0634B;
+    --flag: #E8A060;
     --danger-hover: #e89584;
     --danger-bg: #3a201c;
     --danger-border: #5c3530;
@@ -239,6 +241,7 @@
       --button-dark-hover: #fffaeb;
 
       --danger: #F0634B;
+    --flag: #E8A060;
       --danger-hover: #e89584;
       --danger-bg: #3a201c;
       --danger-border: #5c3530;

@@ -4,6 +4,7 @@
   import type { PackagingType, UntrackedPackagingRequirement } from '$lib/types';
   import { formatPackageSizeGrams } from '$lib/calc';
   import { units } from '$lib/stores/units';
+  import { formatRunoutDate, isLowStock, localToday } from '$lib/packaging-runout';
 
   let {
     productionDate,
@@ -22,6 +23,10 @@
   let capacity = $state<number | undefined>(undefined);
   let count = $state<number | undefined>(0);
   let draftCounts = $state<Record<string, number>>({});
+  // Bags that run out within this many weeks turn red here and in Reports.
+  let lowStockWeeks = $state(2);
+  let lowStockInput = $state('2');
+  const lowItems = $derived(packaging.filter((p) => isLowStock(p, lowStockWeeks)));
 
   const nearbySizes = $derived(capacity && capacity > 0 ? packaging.filter(p => Math.abs(p.size_grams - Math.round((capacity ?? 0) * ($units === 'kg' ? 1 : 28.349523125))) <= 2) : []);
   onMount(loadPackaging);
@@ -30,13 +35,16 @@
     loading = true;
     error = '';
     try {
-      const params = productionDate ? `?date=${encodeURIComponent(productionDate)}` : '';
-      const response = await fetch(`/api/packaging${params}`);
+      const params = new URLSearchParams({ today: localToday() });
+      if (productionDate) params.set('date', productionDate);
+      const response = await fetch(`/api/packaging?${params}`);
       if (!response.ok) throw new Error('Unable to load packaging inventory');
       const data = await response.json();
       packaging = data.packaging ?? [];
       untracked = data.untracked ?? [];
       dayStatus = data.day_status ?? null;
+      lowStockWeeks = Number(data.low_stock_weeks ?? 2);
+      lowStockInput = String(lowStockWeeks);
       draftCounts = Object.fromEntries(
         packaging.map((item) => [item.id, item.on_hand_count])
       );
@@ -114,6 +122,23 @@
     }
   }
 
+  async function saveLowStock() {
+    const weeks = Number(lowStockInput);
+    if (!Number.isFinite(weeks) || weeks < 0 || weeks > 52) {
+      error = 'Low stock warning must be between 0 and 52 weeks';
+      lowStockInput = String(lowStockWeeks);
+      return;
+    }
+    error = '';
+    const response = await fetch('/api/packaging', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ low_stock_weeks: weeks })
+    });
+    if (!response.ok) { error = 'Unable to save the low stock warning'; return; }
+    lowStockWeeks = weeks;
+  }
+
   function handleBackdropClick(event: MouseEvent) {
     if (event.target === event.currentTarget) onClose();
   }
@@ -128,11 +153,26 @@
           <div class="modal-subtitle">Order-sheet usage for {productionDate}</div>
         {/if}
       </div>
-      <button class="close-button" onclick={onClose}>×</button>
+      <button class="close-button" aria-label="Close packaging" onclick={onClose}>×</button>
     </div>
 
     <div class="modal-body">
       {#if error}<div class="error">{error}</div>{/if}
+
+      <div class="low-stock-setting">
+        <label for="low-stock-weeks">Low stock warning</label>
+        <span class="low-stock-input">
+          <input id="low-stock-weeks" type="number" min="0" max="52" step="0.5" bind:value={lowStockInput} onchange={saveLowStock} onwheel={(e) => e.currentTarget.blur()} />
+          <span>weeks</span>
+        </span>
+      </div>
+      {#if lowItems.length}
+        <div class="low-stock-note" role="status">
+          {#each lowItems as item}
+            <p>{item.label} {formatPackageSizeGrams(item.size_grams, $units)} {(item.weeks_left ?? 0) <= 0 ? 'is out' : `runs out around ${formatRunoutDate(item.runout_date ?? null).replace(/, \d{4}$/, '')}`}. That is under your {lowStockWeeks} week warning.</p>
+          {/each}
+        </div>
+      {/if}
 
       <form class="add-form" onsubmit={(event) => { event.preventDefault(); addPackaging(); }}>
         <label>
@@ -182,6 +222,8 @@
                   <th>On hand</th>
                   {#if productionDate}<th>Ordered</th><th>Projected</th>{/if}
                 {/if}
+                <th class="weeks-left">Weeks left</th>
+                <th>Runs out</th>
                 <th></th>
               </tr>
             </thead>
@@ -213,6 +255,8 @@
                       <td class:short={(item.projected_remaining ?? 0) < 0}>{item.projected_remaining ?? item.on_hand_count}</td>
                     {/if}
                   {/if}
+                  <td class="weeks-left" class:short={isLowStock(item, lowStockWeeks)}>{item.weeks_left ?? '—'}</td>
+                  <td class:short={isLowStock(item, lowStockWeeks)} class:muted={item.weeks_left == null}>{item.weeks_left == null ? 'No use yet' : formatRunoutDate(item.runout_date ?? null)}</td>
                   <td><button class="archive" onclick={() => archivePackaging(item)} title="Remove bag type">×</button></td>
                 </tr>
               {/each}
@@ -257,6 +301,14 @@
   .count-editor button { padding: 5px 8px; font-size: 9px; }
   .archive { border: 0; background: none; color: var(--text-muted); font-size: 17px; cursor: pointer; }
   .short { color: var(--danger, #d87373); font-weight: 700; }
+  .muted { color: var(--text-muted); }
+  th.weeks-left, td.weeks-left { text-align: center; }
+  .low-stock-setting { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 12px; margin-bottom: 12px; border: 1px solid var(--border); }
+  .low-stock-setting label { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); }
+  .low-stock-input { display: flex; align-items: center; gap: 8px; }
+  .low-stock-input input { width: 72px; text-align: right; }
+  .low-stock-note { border-left: 3px solid var(--danger); background: var(--bg-raised); padding: 8px 12px; margin-bottom: 12px; font-size: 12px; }
+  .low-stock-note p { margin: 2px 0; }
   .empty { padding: 30px; text-align: center; color: var(--text-muted); border: 1px dashed var(--border); border-radius: 0; }
   .note { margin: 14px 0 0; color: var(--text-muted); font-size: 10px; }
   @media (max-width: 760px) { .add-form { grid-template-columns: 1fr 1fr; } }

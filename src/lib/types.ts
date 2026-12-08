@@ -49,6 +49,8 @@ export interface Order {
   import_filename?: string | null;
   bundle_line_id?: string | null;
   bundle_snapshot?: import('./bundles').BundleSnapshot | null;
+  /** True when the order came through a bundle that has since been archived. */
+  bundle_archived?: boolean | null;
   id: string;
   product_id: string;
   qty: number;
@@ -64,9 +66,18 @@ export interface Leftover {
   tenant_id: string;
 }
 
+export type BatchSizing = 'fixed' | 'dynamic';
+
 export interface BatchOverride {
   batch_type: BatchType;
+  /** Fixed batches roast at this weight. For dynamic sizes it mirrors max_lbs. */
   weight_lbs: number;
+  sizing?: BatchSizing;
+  /** Dynamic sizes only: smallest and largest batch, in green lbs. */
+  min_lbs?: number | null;
+  max_lbs?: number | null;
+  /** The tenant's rounding step for dynamic batches, joined onto each row. */
+  round_lbs?: number | null;
 }
 
 export interface ProductionSummary {
@@ -87,6 +98,10 @@ export interface PackagingType {
   starting_count?: number | null;
   filled_count?: number;
   ending_count?: number | null;
+  /** Runout at the last 8 weeks' pace, from projected stock. */
+  weekly_use?: number | null;
+  weeks_left?: number | null;
+  runout_date?: string | null;
 }
 
 export interface UntrackedPackagingRequirement {
