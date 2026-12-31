@@ -40,15 +40,8 @@ export async function writeCompletionSnapshot(
   const leftoverIn: Record<string, number> = {};
   for (const row of leftovers) leftoverIn[leftoverKey(row.group_id, row.component_id)] = row.lbs;
 
-  // A manual entry for the day, including an explicit zero, is what the
-  // roaster confirmed on the finish dialog. Otherwise carry the predicted
-  // leftover from the roast.
-  const manual = await client.query<{ group_id: string; component_id: string; lbs: number }>(
-    'SELECT group_id, component_id, lbs FROM leftovers WHERE tenant_id = $1',
-    [tenantId]
-  );
-  const manualMap = new Map(manual.rows.map((row) => [leftoverKey(row.group_id, row.component_id), Number(row.lbs)]));
-
+  // Opening corrections are already included in leftoverIn. Only measurements
+  // sent at completion override the prediction, including an explicit zero.
   const finalLeftovers: Record<string, number> = {};
   for (const group of groups.rows) {
     const calc = calcGroup(
@@ -66,10 +59,7 @@ export async function writeCompletionSnapshot(
         finalLeftovers[key] = confirmed;
         continue;
       }
-      const entered = manualMap.get(key);
-      if (entered !== undefined) {
-        finalLeftovers[key] = entered;
-      } else if (predicted > 0) {
+      if (predicted > 0) {
         finalLeftovers[key] = predicted;
       }
     }
